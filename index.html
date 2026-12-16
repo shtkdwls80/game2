@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=4.0, user-scalable=yes" />
 <title>에어포트리스 P2P (3자리 초대코드 · 호스트 중심 DataChannel)</title>
 <style>
   :root {
@@ -511,6 +511,60 @@
     transition: opacity 0.2s ease;
   }
   .toast.show { opacity: 1; }
+  /* Mobile Landscape Optimization */
+  @media (orientation: landscape) and (max-height: 540px) {
+    body.in-battle .topbar {
+      padding: 4px 10px;
+      gap: 6px;
+    }
+    body.in-battle .brand {
+      font-size: 13px;
+      gap: 6px;
+    }
+    body.in-battle .badge {
+      font-size: 10px;
+      padding: 2px 6px;
+    }
+    body.in-battle .hud-strip {
+      top: 4px;
+      left: 6px;
+      right: 6px;
+      gap: 4px;
+    }
+    body.in-battle .hud-pill,
+    body.in-battle .p-chip {
+      padding: 3px 7px;
+      font-size: 10px;
+    }
+    body.in-battle .controls-dock {
+      grid-template-columns: auto minmax(150px, 1fr) auto;
+      gap: 8px;
+      padding: 5px 10px;
+    }
+    body.in-battle .dock-center-gauge {
+      order: 0;
+      gap: 1px;
+    }
+    body.in-battle .stat-readout {
+      gap: 8px;
+      font-size: 10px;
+    }
+    body.in-battle .wedge-gauge-box {
+      height: 24px;
+      max-width: 240px;
+    }
+    body.in-battle .touch-btn {
+      height: 32px;
+      min-width: 38px;
+      padding: 0 8px;
+      font-size: 11px;
+    }
+    body.in-battle .dock-fire button.fire-btn {
+      width: auto;
+      padding: 7px 14px;
+      font-size: 12px;
+    }
+  }
 </style>
 </head>
 <body>
@@ -1512,10 +1566,27 @@
       return;
     }
 
+    if (msg.type === "AIM_SYNC") {
+      if (app.roomCode !== targetCode || msg.senderId === clientId) return;
+      const t = world.tanks.find(tk => tk.slotId === msg.slotId);
+      if (t) {
+        if (typeof msg.x === "number") t.x = msg.x;
+        if (typeof msg.y === "number") t.y = msg.y;
+        if (typeof msg.angle === "number") t.angle = msg.angle;
+        if (typeof msg.fuel === "number") t.fuel = msg.fuel;
+        if (typeof msg.power === "number") t.power = msg.power;
+      }
+      if (app.role === "host") {
+        broadcastMessage({ ...msg, roomCode: targetCode, relay: true });
+      }
+      updateHudReadouts();
+      return;
+    }
+
     if (msg.type === "STATE_SYNC") {
       if (app.roomCode !== targetCode) return;
       if (msg.senderId === clientId) return;
-      if (typeof msg.rev === "number" && msg.rev <= app.rev && app.phase === msg.phase) {
+      if (!msg.live && typeof msg.rev === "number" && msg.rev <= app.rev && app.phase === msg.phase) {
         return;
       }
       app.rev = typeof msg.rev === "number" ? msg.rev : app.rev + 1;
@@ -1535,6 +1606,12 @@
       }
       if (Array.isArray(msg.tanks)) {
         world.tanks = msg.tanks.map(t => ({ ...t }));
+      }
+      if ("projectile" in msg) {
+        world.projectile = msg.projectile ? { ...msg.projectile, trail: Array.isArray(msg.projectile.trail) ? msg.projectile.trail.map(pt => ({ ...pt })) : [] } : null;
+      }
+      if (typeof msg.animating === "boolean") {
+        world.animating = msg.animating;
       }
 
       if (prevPhase !== "battle" && app.phase === "battle") {
@@ -2404,6 +2481,52 @@
     world.particles = world.particles
       .map(pt => ({ ...pt, x: pt.x + pt.vx, y: pt.y + pt.vy, vy: pt.vy + 0.14, life: pt.life - 1 }))
       .filter(pt => pt.life > 0);
+
+    // Live P2P/Relay synchronization for opponent movement/aiming and active projectile flight
+    const nowMs = performance.now();
+    if (!world._lastLiveSyncMs) world._lastLiveSyncMs = 0;
+    if (app.phase === "battle" && app.roomCode && nowMs - world._lastLiveSyncMs >= 65) {
+      const active = getActiveTank();
+      if (app.role === "host" && (world.projectile || world.animating)) {
+        world._lastLiveSyncMs = nowMs;
+        broadcastMessage({
+          type: "STATE_SYNC",
+          senderId: clientId,
+          roomCode: app.roomCode,
+          rev: app.rev,
+          live: true,
+          phase: app.phase,
+          selectedMapId: app.selectedMapId,
+          activeMapId: app.activeMapId,
+          windMode: app.windMode,
+          wind: app.wind,
+          slots: app.slots,
+          turnIndex: app.turnIndex,
+          winnerId: app.winnerId,
+          matchStats: app.matchStats,
+          tanks: world.tanks.map(t => ({ ...t })),
+          projectile: world.projectile ? { ...world.projectile, trail: (world.projectile.trail || []).slice(-8) } : null,
+          animating: world.animating
+        });
+      } else if (active && active.kind === "human" && !world.animating) {
+        const moveDir = world.holdDir || (world.keys.has("ArrowLeft") || world.keys.has("KeyA") ? -1 : world.keys.has("ArrowRight") || world.keys.has("KeyD") ? 1 : 0);
+        const angleDir = world.holdAngle || (world.keys.has("ArrowUp") || world.keys.has("KeyW") ? 1 : world.keys.has("ArrowDown") || world.keys.has("KeyS") ? -1 : 0);
+        if (moveDir !== 0 || angleDir !== 0 || world.chargingPower) {
+          world._lastLiveSyncMs = nowMs;
+          broadcastMessage({
+            type: "AIM_SYNC",
+            senderId: clientId,
+            roomCode: app.roomCode,
+            slotId: active.slotId,
+            x: active.x,
+            y: active.y,
+            angle: active.angle,
+            fuel: active.fuel,
+            power: active.power
+          });
+        }
+      }
+    }
   }
 
   function resizeCanvas() {
