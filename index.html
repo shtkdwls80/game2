@@ -813,6 +813,42 @@
 
     // Lightweight public rendezvous via ntfy.sh HTTP long-poll/fetch so separate devices over internet
     // can exchange SDP/ICE by 3-digit code without a custom backend, while all game traffic uses DataChannel.
+    // ntfy.sh는 본문이 4096바이트를 넘으면 메시지를 첨부파일로 바꿔 버려 연결 정보가 전달되지 않습니다.
+    // 연결 정보(SDP)에서 불필요한 후보를 단계적으로 덜어 내 크기를 맞춥니다.
+    function slimSdp(sdp, level) {
+      return sdp.split(/\r?\n/).filter(Boolean).filter((l) => {
+        if (!l.startsWith("a=candidate")) return true;
+        const p = l.split(" ");
+        const typ = l.includes(" typ ") ? l.split(" typ ")[1].split(" ")[0] : "";
+        if ((p[2] || "").toLowerCase() !== "udp") return false;      // TCP 후보 제거
+        if (level >= 1 && (p[4] || "").includes(":")) return false;   // IPv6 후보 제거
+        if (level >= 2 && typ === "host") return false;               // 내부망 후보 제거
+        return true;
+      }).join("\r\n") + "\r\n";
+    }
+    function fitSignal(msg) {
+      if (!msg.sdp) return JSON.stringify(msg);
+      let out = "";
+      for (let lv = 0; lv <= 2; lv++) {
+        out = JSON.stringify({ ...msg, sdp: { type: msg.sdp.type, sdp: slimSdp(msg.sdp.sdp, lv) } });
+        if (new TextEncoder().encode(out).length <= 3800) break;
+      }
+      return out;
+    }
+    function noteCands(pc, who) {
+      const sdp = (pc && pc.localDescription && pc.localDescription.sdp) || "";
+      const cnt = (t) => (sdp.match(new RegExp(" typ " + t + "\\b", "g")) || []).length;
+      const h = cnt("host"), s = cnt("srflx"), r = cnt("relay");
+      console.log(`[P2P] ${who} 후보 host=${h} srflx=${s} relay=${r}`);
+      if (s === 0 && r === 0) updateBadgeText("공인 주소를 얻지 못했어요(STUN 차단 가능) · TURN 설정 필요", "wait");
+      else updateBadgeText(`${who} 연결 협상 중… (공인 ${s} · 중계 ${r})`, "wait");
+    }
+    let negTimer = null;
+    function armNegTimer(isOpen, msg) {
+      if (negTimer) clearTimeout(negTimer);
+      negTimer = setTimeout(() => { if (!isOpen()) updateBadgeText(msg, "wait"); }, 20000);
+    }
+
     async function sendSignal(code, envelope) {
       const clean = normalizeCode(code);
       if (!clean) return;
@@ -824,12 +860,10 @@
         try { channel.postMessage({ type: "P2P_SIGNAL", payload: msg }); } catch (_) {}
       }
       try {
-        await fetch(`https://ntfy.sh/${relayTopic(clean)}`, {
-          method: "POST",
-          body: JSON.stringify(msg)
-        });
+        const resp = await fetch(`https://ntfy.sh/${relayTopic(clean)}`, { method: "POST", body: fitSignal(msg) });
+        if (!resp.ok) updateBadgeText(`신호 서버 오류(${resp.status}) · 잠시 후 다시 시도해 주세요`, "wait");
       } catch (_) {
-        // Fallback silently if external relay is blocked; local tab/manual path still works
+        updateBadgeText("신호 서버(ntfy.sh)에 연결할 수 없어요 · 인터넷 연결/차단 여부 확인", "wait");
       }
     }
 
@@ -979,6 +1013,8 @@
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
           await waitIceComplete(pc);
+          noteCands(pc, "호스트");
+          armNegTimer(() => countOpenPeers() > 0, "참가자와 연결 협상 실패 · 모바일 망이면 TURN 설정이 필요해요");
 
           await sendSignal(activeCode, {
             kind: "HOST_OFFER",
@@ -1010,6 +1046,8 @@
           const answer = await hostPc.createAnswer();
           await hostPc.setLocalDescription(answer);
           await waitIceComplete(hostPc);
+          noteCands(hostPc, "참가자");
+          armNegTimer(() => hostDc && hostDc.readyState === "open", "호스트와 연결 협상 실패 · 모바일 망이면 TURN 설정이 필요해요");
 
           await sendSignal(activeCode, {
             kind: "GUEST_ANSWER",
