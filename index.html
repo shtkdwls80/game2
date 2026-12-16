@@ -768,11 +768,22 @@
 
   // Host-Centric WebRTC DataChannel P2P Manager
   const P2P = (() => {
+    // ▼▼ TURN 서버 설정 ▼▼
+    // 모바일 데이터(LTE/5G)·회사/학교 와이파이처럼 직접 연결이 막히는 망에서는 TURN 중계 서버가 있어야 안정적으로 연결됩니다.
+    // metered.ca 등에서 무료 계정을 만들고, 발급받은 값을 아래 주석을 풀어 넣으세요. (비워 두면 STUN만 사용)
+    const TURN_SERVERS = [
+      // { urls: "turn:standard.relay.metered.ca:80",  username: "발급받은_USERNAME", credential: "발급받은_CREDENTIAL" },
+      // { urls: "turn:standard.relay.metered.ca:443", username: "발급받은_USERNAME", credential: "발급받은_CREDENTIAL" },
+      // { urls: "turns:standard.relay.metered.ca:443?transport=tcp", username: "발급받은_USERNAME", credential: "발급받은_CREDENTIAL" },
+    ];
     const rtcConfig = {
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" }
-      ]
+        { urls: "stun:stun1.l.google.com:19302" },
+        { urls: "stun:stun.cloudflare.com:3478" },
+        ...TURN_SERVERS
+      ],
+      iceCandidatePoolSize: 2
     };
 
     // Map of peerId -> { pc, dc, ready, label }
@@ -781,6 +792,8 @@
     let hostDc = null;
     let hostPeerId = null;
     let pollTimer = null;
+    let relayEs = null;
+    let helloTimer = null;
     let seenSignalIds = new Set();
     let activeCode = "";
     let connectionSummary = "대기 중";
@@ -820,43 +833,66 @@
       }
     }
 
+    function handleRelayLine(raw) {
+      try {
+        const outer = JSON.parse(raw);
+        if (outer.event !== "message" || !outer.message) return;
+        const sig = JSON.parse(outer.message);
+        const sigKey = `${sig.from}_${sig.kind}_${sig.seq || sig.ts}`;
+        if (!sig || sig.from === clientId || seenSignalIds.has(sigKey)) return;
+        seenSignalIds.add(sigKey);
+        handleSignal(sig);
+      } catch (_) {}
+    }
+
     function startPollingRelay(code) {
       stopPollingRelay();
       const clean = normalizeCode(code);
       if (!clean) return;
+      const url = `https://ntfy.sh/${relayTopic(clean)}`;
 
-      const pollOnce = async () => {
-        if (!activeCode || normalizeCode(activeCode) !== clean) return;
-        try {
-          const resp = await fetch(`https://ntfy.sh/${relayTopic(clean)}/json?since=30s&poll=1`, {
-            cache: "no-store"
-          });
-          if (!resp.ok) return;
-          const rawText = await resp.text();
-          const lines = rawText.trim().split("\n").filter(Boolean);
-          for (const line of lines) {
-            try {
-              const outer = JSON.parse(line);
-              if (outer.event !== "message" || !outer.message) continue;
-              const sig = JSON.parse(outer.message);
-              const sigKey = `${sig.from}_${sig.kind}_${sig.seq || sig.ts}`;
-              if (!sig || sig.from === clientId || seenSignalIds.has(sigKey)) continue;
-              seenSignalIds.add(sigKey);
-              handleSignal(sig);
-            } catch (_) {}
-          }
-        } catch (_) {}
+      // 느린 폴링(예비 수단): 요청 제한을 피하려고 5초 간격
+      const startSlowPoll = () => {
+        const pollOnce = async () => {
+          if (!activeCode || normalizeCode(activeCode) !== clean) return;
+          try {
+            const resp = await fetch(`${url}/json?since=30s&poll=1`, { cache: "no-store" });
+            if (!resp.ok) return;
+            (await resp.text()).trim().split("\n").filter(Boolean).forEach(handleRelayLine);
+          } catch (_) {}
+        };
+        pollOnce();
+        pollTimer = setInterval(pollOnce, 5000);
       };
 
-      pollOnce();
-      pollTimer = setInterval(pollOnce, 1400);
+      // 기본: SSE 스트림 1개를 계속 열어 둠 (요청 횟수 제한에 걸리지 않음)
+      if (window.EventSource) {
+        try {
+          let fails = 0;
+          relayEs = new EventSource(`${url}/sse?since=30s`);
+          relayEs.onopen = () => { fails = 0; };
+          relayEs.onmessage = (ev) => handleRelayLine(ev.data);
+          relayEs.onerror = () => {
+            fails += 1;
+            if (fails > 4 && relayEs) { relayEs.close(); relayEs = null; startSlowPoll(); }
+          };
+          return;
+        } catch (_) {}
+      }
+      startSlowPoll();
     }
 
     function stopPollingRelay() {
-      if (pollTimer) {
-        clearInterval(pollTimer);
-        pollTimer = null;
-      }
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (relayEs) { try { relayEs.close(); } catch (_) {} relayEs = null; }
+    }
+
+    function watchIce(pc) {
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === "failed") {
+          updateBadgeText("P2P 연결 실패 · 통신망 제한일 수 있어요 (TURN 설정 필요)", "wait");
+        }
+      };
     }
 
     function waitIceComplete(pc) {
@@ -873,7 +909,7 @@
         const check = () => {
           if (pc.iceGatheringState === "complete") finish();
         };
-        const t = setTimeout(finish, 1500);
+        const t = setTimeout(finish, 4500);
         pc.addEventListener("icegatheringstatechange", check);
       });
     }
@@ -889,6 +925,8 @@
           }
         } else {
           updateBadgeText(`P2P 참가자 · 호스트 연결됨`, "ok");
+          stopPollingRelay();
+          if (helloTimer) { clearInterval(helloTimer); helloTimer = null; }
           sendToHost({
             type: "JOIN_REQUEST",
             roomCode: app.roomCode,
@@ -930,7 +968,10 @@
       if (app.role === "host") {
         if (sig.kind === "HELLO_GUEST") {
           const guestId = sig.from;
+          const old = peers.get(guestId);
+          if (old && old.pc) { try { old.pc.close(); } catch (_) {} }
           const pc = new RTCPeerConnection(rtcConfig);
+          watchIce(pc);
           const dc = pc.createDataChannel("game_p2p", { ordered: true });
           peers.set(guestId, { pc, dc, ready: false, name: sig.playerName || "참가자" });
           setupDataChannelEvents(dc, guestId, "host");
@@ -959,6 +1000,7 @@
             try { hostPc.close(); } catch (_) {}
           }
           hostPc = new RTCPeerConnection(rtcConfig);
+          watchIce(hostPc);
           hostPc.ondatachannel = (event) => {
             hostDc = event.channel;
             setupDataChannelEvents(hostDc, hostPeerId, "guest");
@@ -1011,11 +1053,25 @@
         activeCode = normalizeCode(code);
         updateBadgeText(`P2P 연결 중 (${activeCode})...`, "wait");
         startPollingRelay(activeCode);
-        await sendSignal(activeCode, {
+        const hello = () => sendSignal(activeCode, {
           kind: "HELLO_GUEST",
           seq: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
           playerName: playerName || "참가자"
         });
+        await hello();
+        if (helloTimer) clearInterval(helloTimer);
+        let tries = 0;
+        helloTimer = setInterval(() => {
+          if (hostDc && hostDc.readyState === "open") { clearInterval(helloTimer); helloTimer = null; return; }
+          if (hostPc) return; // 호스트 응답은 받았고 연결 진행 중
+          tries += 1;
+          if (tries > 3) {
+            clearInterval(helloTimer); helloTimer = null;
+            updateBadgeText("호스트를 찾지 못했어요. 코드를 확인하고 다시 입장해 주세요", "wait");
+            return;
+          }
+          hello();
+        }, 7000);
       },
       receiveSignal(sig) {
         handleSignal(sig);
@@ -1488,6 +1544,29 @@
     });
   }
 
+  // 3자리 코드를 그대로 쓰되, 이미 다른 방이 쓰는 코드면 자동으로 다른 코드로 바꿉니다.
+  async function ensureUniqueCode(code, tries = 0) {
+    try {
+      const r = await fetch(`https://ntfy.sh/af_p2p_sig_${normalizeCode(code)}_v1/json?poll=1&since=10m`, { cache: "no-store" });
+      if (!r.ok) return;
+      const busy = (await r.text()).trim().split("\n").filter(Boolean).some((l) => {
+        try {
+          const o = JSON.parse(l);
+          return o.event === "message" && JSON.parse(o.message).from !== clientId;
+        } catch (_) { return false; }
+      });
+      if (busy && tries < 6 && app.role === "host" && app.roomCode === code && app.slots.length <= 1) {
+        const c = generate3Code();
+        app.roomCode = c;
+        el.joinCodeInput.value = c;
+        el.roomCodeDisplay.textContent = c;
+        P2P.configureHost(c);
+        commitAndSync(true);
+        ensureUniqueCode(c, tries + 1);
+      }
+    } catch (_) {}
+  }
+
   function createNewRoom() {
     app.role = "host";
     app.roomCode = generate3Code();
@@ -1500,6 +1579,7 @@
     SoundFX.click();
     showToast(`3자리 초대코드 [${app.roomCode}] P2P 방이 생성되었습니다.`);
     commitAndSync(true);
+    ensureUniqueCode(app.roomCode);
   }
 
   function joinRoomByCode() {
