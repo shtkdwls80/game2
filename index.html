@@ -1,2186 +1,1877 @@
 <!DOCTYPE html>
 <html lang="ko">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>에어포트리스 오프라인 (AirFortress Offline)</title>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>에어포트리스 오프라인 (3자리 코드 · 실시간 동기화)</title>
 <style>
-  /* ==========================================================================
-     1. 오프라인 자립형 테마 & 반응형 모바일/PC 스타일시트
-     ========================================================================== */
   :root {
-    --bg-dark: #070d19;
-    --bg-panel: #10192b;
-    --bg-card: #18243c;
-    --border: #2b3e63;
-    --primary: #3b82f6;
-    --accent: #f59e0b;
-    --success: #10b981;
-    --danger: #ef4444;
+    --bg: #070d19;
+    --panel: rgba(15, 23, 42, 0.92);
+    --panel-2: rgba(30, 41, 59, 0.85);
+    --border: rgba(148, 163, 184, 0.22);
     --text: #f8fafc;
     --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent-2: #22c55e;
+    --warn: #f59e0b;
+    --danger: #ef4444;
+    --purple: #a855f7;
   }
-
-  * {
-    box-sizing: border-box;
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
     margin: 0;
     padding: 0;
-    -webkit-tap-highlight-color: transparent;
-    font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", "Segoe UI", Roboto, sans-serif;
-  }
-
-  html, body {
     width: 100%;
-    height: 100%;
-    background: var(--bg-dark);
+    min-height: 100%;
+    background: radial-gradient(circle at top, #13223d 0%, var(--bg) 65%);
     color: var(--text);
-    touch-action: manipulation;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", sans-serif;
   }
-
-  .hidden {
-    display: none !important;
-  }
-
-  button, .btn {
-    touch-action: manipulation;
-    cursor: pointer;
-    user-select: none;
-    -webkit-user-select: none;
-    min-height: 44px;
-    padding: 10px 14px;
-    border-radius: 12px;
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    background: var(--bg-card);
-    color: var(--text);
-    font-weight: 700;
-    font-size: 0.9rem;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    transition: transform 0.08s ease, opacity 0.15s ease, background-color 0.15s ease;
-  }
-  button:active, .btn:active {
-    transform: scale(0.97);
-  }
-  button:disabled {
-    opacity: 0.42;
-    cursor: not-allowed;
-    transform: none;
-  }
-
-  .btn-primary { background: linear-gradient(135deg, #3b82f6, #1d4ed8); border-color: #60a5fa; }
-  .btn-success { background: linear-gradient(135deg, #10b981, #059669); border-color: #34d399; }
-  .btn-accent  { background: linear-gradient(135deg, #f59e0b, #d97706); color: #090e1a; border-color: #fde68a; }
-  .btn-danger  { background: linear-gradient(135deg, #ef4444, #b91c1c); border-color: #fca5a5; }
-  .btn-sm      { min-height: 36px; padding: 6px 10px; font-size: 0.8rem; border-radius: 9px; }
-
-  input[type="text"], select {
-    min-height: 42px;
-    padding: 8px 12px;
-    border-radius: 10px;
-    border: 1px solid var(--border);
-    background: #09101f;
-    color: var(--text);
-    font-size: 0.9rem;
-    outline: none;
-  }
-  input[type="text"]:focus, select:focus {
-    border-color: var(--primary);
-  }
-
-  /* ==========================================================================
-     2. 로비 화면 (3자리 초대코드 + 준비 완료 토글 + 10종 맵 + 6인/5단계 AI)
-     ========================================================================== */
-  #screen-lobby {
-    width: 100%;
-    min-height: 100dvh;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
-    padding: 14px 14px calc(36px + env(safe-area-inset-bottom)) 14px;
-    background: radial-gradient(circle at 50% 0%, #172848 0%, #070d19 72%);
-  }
-
-  .lobby-wrap {
-    max-width: 1080px;
-    margin: 0 auto;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .top-bar {
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 14px 16px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .badge-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    padding: 4px 10px;
-    border-radius: 999px;
-    font-size: 0.75rem;
-    font-weight: 700;
-    background: rgba(16, 185, 129, 0.16);
-    border: 1px solid rgba(16, 185, 129, 0.45);
-    color: #34d399;
-  }
-
-  .top-grid {
-    display: grid;
-    grid-template-columns: repeat(2, 1fr);
-    gap: 12px;
-  }
-  @media (max-width: 780px) {
-    .top-grid { grid-template-columns: 1fr; }
-  }
-
-  .panel {
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 15px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-  }
-
-  .panel-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    font-weight: 800;
-    font-size: 0.98rem;
-  }
-
-  .code-badge-box {
-    background: #09101f;
-    border: 2px dashed #60a5fa;
-    border-radius: 14px;
-    padding: 12px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-
-  .room-code-display {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 1.9rem;
-    font-weight: 900;
-    letter-spacing: 0.24em;
-    color: #fbbf24;
-    padding-left: 6px;
-  }
-
-  .code-input-3 {
-    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-    font-size: 1.35rem;
-    font-weight: 800;
-    letter-spacing: 0.22em;
-    text-transform: uppercase;
-    text-align: center;
-    width: 118px;
-  }
-
-  .lobby-columns {
-    display: grid;
-    grid-template-columns: 1fr 1.25fr;
-    gap: 14px;
-    align-items: start;
-  }
-  @media (max-width: 860px) {
-    .lobby-columns { grid-template-columns: 1fr; }
-  }
-
-  .slot-item {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 10px 12px;
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-  }
-  .slot-item.is-empty {
-    opacity: 0.72;
-    border-style: dashed;
-    background: rgba(24, 36, 60, 0.45);
-  }
-  .slot-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 6px;
-  }
-  .color-dot {
-    width: 12px;
-    height: 12px;
-    border-radius: 50%;
-    display: inline-block;
-    flex-shrink: 0;
-  }
-  .tag-device {
-    font-size: 0.72rem;
-    padding: 3px 8px;
-    border-radius: 6px;
-    background: #09101f;
-    border: 1px solid rgba(148, 163, 184, 0.25);
-    color: #cbd5e1;
-  }
-  .tag-status {
-    font-size: 0.72rem;
-    font-weight: 700;
-    padding: 3px 8px;
-    border-radius: 999px;
-  }
-  .st-host  { background: rgba(245, 158, 11, 0.22); color: #fbbf24; }
-  .st-guest { background: rgba(16, 185, 129, 0.22); color: #34d399; }
-  .st-wait  { background: rgba(148, 163, 184, 0.22); color: #cbd5e1; }
-  .st-local { background: rgba(59, 130, 246, 0.22);  color: #60a5fa; }
-  .st-ai    { background: rgba(168, 85, 247, 0.22);  color: #c084fc; }
-
-  /* ==========================================================================
-     3. 전투 화면 (상단 캔버스 + 하단 분리형 터치/PC 조작 도크)
-     ========================================================================== */
-  #screen-game {
-    display: flex;
-    flex-direction: column;
-    width: 100%;
+  body.in-battle {
+    overflow: hidden;
     height: 100dvh;
-    overflow: hidden;
-    background: #070d19;
   }
-
-  .canvas-stage {
-    position: relative;
-    flex: 1 1 auto;
-    width: 100%;
-    min-height: 0;
-    overflow: hidden;
+  .app-shell {
+    max-width: 1360px;
+    margin: 0 auto;
+    padding: 14px;
   }
-
-  #game-canvas {
-    display: block;
-    width: 100%;
-    height: 100%;
-    touch-action: none;
-  }
-
-  .hud-overlay {
-    position: absolute;
-    top: max(8px, env(safe-area-inset-top));
-    left: 8px;
-    right: 8px;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-start;
-    justify-content: space-between;
-    gap: 6px;
-    pointer-events: none;
-    z-index: 10;
-  }
-  .hud-overlay > * {
-    pointer-events: auto;
-  }
-
-  .hud-pill {
-    background: rgba(15, 23, 42, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.16);
-    border-radius: 12px;
-    padding: 6px 10px;
-    font-size: 0.78rem;
-  }
-
-  .hud-players {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px;
-    justify-content: flex-end;
-    max-width: 420px;
-  }
-  .hud-chip {
-    background: rgba(15, 23, 42, 0.92);
-    border: 1px solid rgba(255, 255, 255, 0.15);
-    border-radius: 999px;
-    padding: 3px 8px;
-    font-size: 0.72rem;
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-  }
-  .hud-chip.active {
-    border-color: #fbbf24;
-    background: rgba(245, 158, 11, 0.25);
-  }
-  .hud-chip.dead {
-    opacity: 0.42;
-    text-decoration: line-through;
-  }
-
-  .control-dock {
-    flex: 0 0 auto;
-    width: 100%;
-    background: #0d1526;
-    border-top: 1px solid var(--border);
-    padding: 8px 10px calc(10px + env(safe-area-inset-bottom)) 10px;
+  body.in-battle .app-shell {
+    max-width: none;
+    padding: 0;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+  }
+  .topbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 10px 16px;
+    margin-bottom: 14px;
+    backdrop-filter: blur(10px);
+  }
+  body.in-battle .topbar {
+    border-radius: 0;
+    margin-bottom: 0;
+    padding: 8px 14px;
     z-index: 20;
   }
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 800;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+  }
+  .badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.16);
+    color: var(--accent);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+  .badge.ok {
+    background: rgba(34, 197, 94, 0.16);
+    color: #4ade80;
+    border-color: rgba(34, 197, 94, 0.35);
+  }
+  .badge.wait {
+    background: rgba(245, 158, 11, 0.16);
+    color: #fbbf24;
+    border-color: rgba(245, 158, 11, 0.35);
+  }
+  .top-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  button {
+    appearance: none;
+    border: 1px solid var(--border);
+    background: var(--panel-2);
+    color: var(--text);
+    font-weight: 700;
+    font-size: 13px;
+    padding: 8px 13px;
+    border-radius: 10px;
+    cursor: pointer;
+    transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+  }
+  button:hover:not(:disabled) {
+    background: rgba(51, 65, 85, 0.95);
+    border-color: rgba(148, 163, 184, 0.45);
+  }
+  button:active:not(:disabled) { transform: scale(0.97); }
+  button:disabled { opacity: 0.45; cursor: not-allowed; }
+  button.primary {
+    background: linear-gradient(135deg, #0284c7, #2563eb);
+    border-color: rgba(96, 165, 250, 0.5);
+    color: #fff;
+  }
+  button.primary:hover:not(:disabled) { background: linear-gradient(135deg, #0369a1, #1d4ed8); }
+  button.success {
+    background: linear-gradient(135deg, #16a34a, #15803d);
+    border-color: rgba(74, 222, 128, 0.5);
+    color: #fff;
+  }
+  button.warn {
+    background: linear-gradient(135deg, #d97706, #b45309);
+    border-color: rgba(251, 191, 36, 0.5);
+    color: #fff;
+  }
+  button.danger {
+    background: rgba(239, 68, 68, 0.16);
+    border-color: rgba(239, 68, 68, 0.45);
+    color: #fca5a5;
+  }
+  button.small {
+    padding: 5px 10px;
+    font-size: 12px;
+    border-radius: 8px;
+  }
+  input, select {
+    background: rgba(2, 6, 23, 0.75);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 11px;
+    font-size: 13px;
+    font-weight: 600;
+    outline: none;
+  }
+  input:focus, select:focus {
+    border-color: var(--accent);
+  }
+  .code-input {
+    width: 96px;
+    text-align: center;
+    text-transform: uppercase;
+    letter-spacing: 0.22em;
+    font-size: 17px;
+    font-weight: 900;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .code-display {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(2, 6, 23, 0.85);
+    border: 1px dashed rgba(56, 189, 248, 0.55);
+    padding: 8px 14px;
+    border-radius: 12px;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 22px;
+    font-weight: 900;
+    letter-spacing: 0.28em;
+    color: #7dd3fc;
+  }
 
-  .dock-weapons {
+  /* Lobby Grid */
+  .lobby-grid {
+    display: grid;
+    grid-template-columns: 1.05fr 1.25fr;
+    gap: 14px;
+  }
+  @media (max-width: 980px) {
+    .lobby-grid { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    margin-bottom: 14px;
+    backdrop-filter: blur(10px);
+  }
+  .card:last-child { margin-bottom: 0; }
+  .card-title {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
-    overflow-x: auto;
+    gap: 8px;
+    font-size: 15px;
+    font-weight: 800;
+    margin-bottom: 12px;
   }
-  .weapon-list {
+  .hint {
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .row:last-child { margin-bottom: 0; }
+  .slot-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .slot-card {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 12px;
+    border-radius: 12px;
+    background: rgba(2, 6, 23, 0.58);
+    border: 1px solid rgba(148, 163, 184, 0.18);
+  }
+  .slot-card.is-ready {
+    border-color: rgba(34, 197, 94, 0.45);
+    background: rgba(20, 83, 45, 0.22);
+  }
+  .slot-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 190px;
+    flex: 1;
+  }
+  .color-dot {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    box-shadow: 0 0 10px currentColor;
+  }
+  .slot-name-input {
+    width: 145px;
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+  .slot-right {
     display: flex;
     align-items: center;
     gap: 6px;
+    flex-wrap: wrap;
   }
-  .wpn-btn {
-    min-height: 38px;
-    padding: 6px 10px;
-    font-size: 0.78rem;
-    border-radius: 10px;
-    white-space: nowrap;
+  .start-bar {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
   }
-  .wpn-btn.selected {
-    border-color: #fbbf24;
-    background: rgba(245, 158, 11, 0.25);
-    color: #fde68a;
+  .btn-start-big {
+    padding: 11px 22px;
+    font-size: 15px;
+    border-radius: 12px;
   }
 
-  .dock-controls {
+  /* Battle Stage */
+  .battle-wrap {
+    position: relative;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: #050a14;
+  }
+  .hud-strip {
+    position: absolute;
+    top: 8px;
+    left: 10px;
+    right: 10px;
+    z-index: 10;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .hud-pill {
+    pointer-events: auto;
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 700;
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .players-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .p-chip {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(15, 23, 42, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 9px;
+    padding: 4px 8px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .p-chip.active-turn {
+    border-color: #facc15;
+    box-shadow: 0 0 0 1px rgba(250, 204, 21, 0.45);
+  }
+  .p-chip.dead { opacity: 0.42; text-decoration: line-through; }
+  .hp-mini {
+    width: 46px;
+    height: 6px;
+    background: rgba(255,255,255,0.14);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+  .hp-mini > i {
+    display: block;
+    height: 100%;
+    background: #22c55e;
+  }
+  canvas#gameCanvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    flex: 1;
+    min-height: 240px;
+  }
+
+  /* Touch & Desktop Control Pad */
+  .controls-dock {
+    position: relative;
+    z-index: 15;
+    background: rgba(10, 16, 30, 0.95);
+    border-top: 1px solid var(--border);
+    padding: 8px 12px;
     display: grid;
     grid-template-columns: auto 1fr auto;
     align-items: center;
     gap: 10px;
   }
-  @media (max-width: 640px) {
-    .dock-controls { grid-template-columns: 1fr; }
+  @media (max-width: 760px) {
+    .controls-dock {
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      padding: 8px 10px;
+    }
+    .dock-fire {
+      grid-column: 1 / -1;
+      justify-content: stretch;
+    }
+    .dock-fire button.fire-btn {
+      width: 100%;
+      padding: 12px;
+      font-size: 15px;
+    }
   }
-
-  .dpad-cluster {
+  .dock-group {
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .dpad-pair {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 3px;
-  }
-  .dpad-buttons {
-    display: flex;
     gap: 6px;
+    flex-wrap: wrap;
   }
-  .pad-key {
-    width: 50px;
-    height: 46px;
-    font-size: 1.1rem;
+  .touch-btn {
+    min-width: 44px;
+    height: 40px;
+    padding: 0 11px;
+    font-size: 14px;
+    font-weight: 800;
+    border-radius: 10px;
+  }
+  .fire-btn {
+    background: linear-gradient(135deg, #ef4444, #dc2626);
+    border-color: rgba(252, 165, 165, 0.55);
+    color: #fff;
+    padding: 10px 20px;
+    font-size: 14px;
     border-radius: 12px;
-    background: #1e293b;
-    border: 1px solid #475569;
   }
-  .pad-key:active, .pad-key.is-held {
-    background: #2563eb;
-    border-color: #93c5fd;
+  .fire-btn:hover:not(:disabled) {
+    background: linear-gradient(135deg, #dc2626, #b91c1c);
   }
-
-  .gauge-box {
-    background: #131e33;
-    border: 1px solid #283854;
-    border-radius: 12px;
-    padding: 7px 10px;
+  .stat-readout {
     display: flex;
-    flex-direction: column;
-    gap: 5px;
-  }
-  .gauge-row {
-    display: flex;
-    justify-content: space-between;
-    font-size: 0.76rem;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    font-size: 12px;
     font-weight: 700;
   }
-  input[type="range"].power-range {
-    width: 100%;
-    height: 26px;
-    accent-color: #f59e0b;
-    touch-action: pan-x;
-  }
-  .bar-bg {
-    width: 100%;
-    height: 7px;
-    background: #070d19;
-    border-radius: 6px;
+  .power-bar-wrap {
+    width: 110px;
+    height: 10px;
+    background: rgba(255,255,255,0.14);
+    border-radius: 999px;
     overflow: hidden;
+    display: inline-block;
+    vertical-align: middle;
   }
-  .bar-power {
+  .power-bar-fill {
     height: 100%;
-    width: 50%;
-    background: linear-gradient(90deg, #10b981, #f59e0b, #ef4444);
-  }
-  .bar-fuel {
-    height: 100%;
-    width: 100%;
-    background: #38bdf8;
+    width: 55%;
+    background: linear-gradient(90deg, #22c55e, #f59e0b, #ef4444);
   }
 
-  .fire-group {
-    display: flex;
-    gap: 8px;
-  }
-  .btn-fire-main {
-    min-width: 96px;
-    height: 48px;
-    background: linear-gradient(135deg, #ef4444, #b91c1c);
-    border: 2px solid #fca5a5;
-    font-size: 0.88rem;
-  }
-  .btn-fire-now {
-    min-width: 88px;
-    height: 48px;
-    background: linear-gradient(135deg, #f59e0b, #d97706);
-    color: #090e1a;
-    border: 1px solid #fde68a;
-    font-size: 0.86rem;
-  }
-  @media (max-width: 640px) {
-    .btn-fire-main, .btn-fire-now { flex: 1; }
-  }
-
-  /* ==========================================================================
-     4. 승패/스코어보드 모달 및 토스트 알림
-     ========================================================================== */
-  .modal-mask {
+  /* End Modal / Scoreboard */
+  .modal-backdrop {
     position: fixed;
     inset: 0;
-    background: rgba(0, 0, 0, 0.84);
-    display: flex;
+    background: rgba(2, 6, 23, 0.78);
+    backdrop-filter: blur(6px);
+    display: none;
     align-items: center;
     justify-content: center;
     padding: 16px;
-    z-index: 80;
+    z-index: 50;
   }
-  .modal-box {
-    background: var(--bg-panel);
-    border: 1px solid var(--border);
-    border-radius: 16px;
-    padding: 18px;
-    max-width: 560px;
+  .modal-backdrop.open { display: flex; }
+  .modal-card {
     width: 100%;
-    max-height: 88dvh;
-    overflow-y: auto;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+    max-width: 720px;
+    background: #0f172a;
+    border: 1px solid rgba(148, 163, 184, 0.35);
+    border-radius: 18px;
+    padding: 20px;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
   }
-
-  .verdict-banner {
-    padding: 12px;
-    border-radius: 12px;
-    font-weight: 800;
-    font-size: 1.15rem;
+  .modal-title {
+    font-size: 22px;
+    font-weight: 900;
+    margin-bottom: 6px;
   }
-  .verdict-win  { background: rgba(16, 185, 129, 0.2); border: 1px solid #34d399; color: #34d399; }
-  .verdict-lose { background: rgba(239, 68, 68, 0.2);  border: 1px solid #f87171; color: #fca5a5; }
-
-  .score-table-wrap {
-    width: 100%;
-    overflow-x: auto;
-    background: #09101f;
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 6px;
-  }
-  table.score-board {
+  .scoreboard-table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 0.78rem;
+    margin: 14px 0;
+    font-size: 13px;
+  }
+  .scoreboard-table th, .scoreboard-table td {
+    padding: 9px 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.16);
     text-align: left;
   }
-  table.score-board th, table.score-board td {
-    padding: 7px 6px;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-    white-space: nowrap;
-  }
-  table.score-board th {
+  .scoreboard-table th {
     color: var(--muted);
-    font-weight: 700;
+    font-size: 12px;
+    font-weight: 800;
   }
-
-  #toast-area {
+  .scoreboard-table tr.winner-row {
+    background: rgba(34, 197, 94, 0.14);
+  }
+  .toast {
     position: fixed;
-    top: max(14px, env(safe-area-inset-top));
+    bottom: 72px;
     left: 50%;
     transform: translateX(-50%);
-    z-index: 100;
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    pointer-events: none;
-    width: max-content;
-    max-width: 92vw;
-  }
-  .toast-msg {
-    background: rgba(15, 23, 42, 0.96);
-    border: 1px solid #38bdf8;
-    color: #fff;
-    padding: 9px 16px;
+    background: rgba(15, 23, 42, 0.95);
+    border: 1px solid rgba(56, 189, 248, 0.5);
+    color: #e0f2fe;
+    padding: 8px 16px;
     border-radius: 999px;
-    font-size: 0.84rem;
+    font-size: 12px;
     font-weight: 700;
-    text-align: center;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+    z-index: 60;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
   }
+  .toast.show { opacity: 1; }
 </style>
 </head>
 <body>
-
-<div id="toast-area"></div>
-
-<!-- ==========================================================================
-     1. 로비 화면 (3자리 초대코드 + 준비 완료 토글 + 10종 맵 + 6인/5단계 AI)
-     ========================================================================== -->
-<div id="screen-lobby">
-  <div class="lobby-wrap">
-    <div class="top-bar">
-      <div>
-        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <span style="font-size:1.35rem;">✈️</span>
-          <h1 style="font-size:1.18rem; font-weight:800;">에어포트리스 오프라인</h1>
-          <span class="badge-pill">● 100% 오프라인 · 3자리 코드 동기화</span>
-        </div>
-        <p style="font-size:0.78rem; color:var(--muted); margin-top:4px;">
-          내 기기: <b id="lbl-my-device" style="color:#38bdf8;">확인 중</b> ·
-          역할: <b id="lbl-my-role" style="color:#fbbf24;">방장/로컬</b> ·
-          동기화: <b id="lbl-sync-state" style="color:#34d399;">대기 중</b>
-        </p>
-      </div>
-      <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <button type="button" id="btn-sound" class="btn-sm">🔊 효과음 ON</button>
-      </div>
+<div class="app-shell">
+  <header class="topbar">
+    <div class="brand">
+      <span>에어포트리스 오프라인</span>
+      <span class="badge ok">100% 오프라인 · 외부통신 없음</span>
+      <span id="syncStatusBadge" class="badge">로비 대기</span>
     </div>
-
-    <!-- 상단 2열: 3자리 방 코드 생성(방장) & 3자리 방 코드 참가(참가자) -->
-    <div class="top-grid">
-      <div class="panel">
-        <div class="panel-header">
-          <span>👑 방장 · 3자리 초대코드 생성</span>
-          <button type="button" id="btn-gen-code" class="btn-sm btn-primary">새 3자리 코드</button>
-        </div>
-        <div class="code-badge-box">
-          <div>
-            <div style="font-size:0.74rem; color:var(--muted);">현재 초대코드</div>
-            <div id="lbl-host-code" class="room-code-display">A7K</div>
-          </div>
-          <button type="button" id="btn-copy-code" class="btn-sm btn-accent">코드 복사</button>
-        </div>
-        <p style="font-size:0.78rem; color:#cbd5e1; line-height:1.45;">
-          참가자에게 <b>3자리 초대코드</b>를 알려주세요. 참가자가 <b>준비 완료</b>를 누른 뒤 <b>게임 시작</b>을 누르면 동기화된 전투가 시작됩니다.
-        </p>
-      </div>
-
-      <div class="panel">
-        <div class="panel-header">
-          <span>🎟️ 참가자 · 3자리 초대코드 입장 및 준비</span>
-        </div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center;">
-          <input type="text" id="inp-guest-nick" placeholder="내 닉네임" maxlength="14" style="flex:1; min-width:130px;">
-          <input type="text" id="inp-join-code" class="code-input-3" placeholder="A7K" maxlength="3" aria-label="3자리 초대코드">
-          <button type="button" id="btn-join-room" class="btn-success">방 입장</button>
-        </div>
-        <div id="guest-ready-panel" class="hidden" style="background:#09101f; border:1px solid var(--border); border-radius:12px; padding:10px 12px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px;">
-          <span id="lbl-guest-ready-state" style="font-size:0.8rem; color:#fbbf24; font-weight:700;">
-            입장 완료 — 준비 버튼을 눌러 대기하세요.
-          </span>
-          <button type="button" id="btn-toggle-ready" class="btn-accent">✋ 준비 완료</button>
-        </div>
-        <p style="font-size:0.75rem; color:var(--muted); line-height:1.4;">
-          동일 브라우저/탭 세션은 실시간 동기화되며, 한 기기에서는 <b>1기기 교대(최대 6인)</b> 또는 <b>1~5단계 AI</b>로 바로 플레이할 수 있습니다.
-        </p>
-      </div>
+    <div class="top-actions">
+      <button id="soundToggleBtn" class="small">🔊 효과음 ON</button>
+      <button id="backLobbyBtn" class="small" style="display:none;">로비로 돌아가기</button>
     </div>
+  </header>
 
-    <!-- 하단 2열: 10종 랜덤 맵 & 바람 설정 + 실시간 참가자 명단/시작 -->
-    <div class="lobby-columns">
-      <div class="panel">
-        <div class="panel-header">
-          <span>🗺️ 전장 (10종 랜덤 맵) & 바람 설정</span>
+  <!-- LOBBY VIEW -->
+  <main id="lobbyView" class="lobby-grid">
+    <div>
+      <!-- Room Host Card -->
+      <section class="card">
+        <div class="card-title">
+          <span>방장 · 3자리 초대코드 생성</span>
+          <button id="createRoomBtn" class="primary small">새 방 / 코드 생성</button>
         </div>
-        <div style="display:flex; flex-direction:column; gap:10px;">
-          <label style="font-size:0.82rem; color:var(--muted); font-weight:700;">전장 지형 선택</label>
-          <select id="sel-map">
-            <option value="random">🎲 랜덤 전장 (10가지 맵 중 무작위)</option>
-            <option value="meadow_hills">🌿 1. 초원 구릉 (Meadow Hills)</option>
-            <option value="twin_peaks">⛰️ 2. 쌍둥이 봉우리 (Twin Peaks)</option>
-            <option value="canyon_basin">🏜️ 3. 협곡 분지 (Canyon Basin)</option>
-            <option value="volcanic_caldera">🌋 4. 화산 칼데라 (Volcanic Caldera)</option>
-            <option value="terrace_plateau">🪜 5. 계단식 고원 (Terrace Plateau)</option>
-            <option value="rocky_archipelago">🪨 6. 바위 군도 (Rocky Archipelago)</option>
-            <option value="desert_dunes">🐪 7. 사막 사구 (Desert Dunes)</option>
-            <option value="glacial_snowfield">❄️ 8. 설원 빙하 (Glacial Snowfield)</option>
-            <option value="fortress_ramparts">🏰 9. 요새 성벽 (Fortress Ramparts)</option>
-            <option value="abyss_crater">🕳️ 10. 심연 분화구 (Abyss Crater)</option>
+        <div class="row">
+          <div id="roomCodeDisplay" class="code-display">---</div>
+          <button id="copyCodeBtn" class="small">코드 복사</button>
+          <span id="roleBadge" class="badge ok">방장 모드</span>
+        </div>
+        <p class="hint">
+          같은 컴퓨터에서 여러 창/탭을 띄우거나 로컬 네트워크로 접속할 때 3자리 초대코드를 사용하세요. QR 스캔 없이 코드만으로 즉시 동기화됩니다.
+        </p>
+      </section>
+
+      <!-- Participant Join Card -->
+      <section class="card">
+        <div class="card-title">
+          <span>참가자 · 3자리 초대코드 입장 및 준비</span>
+        </div>
+        <div class="row">
+          <input id="joinNameInput" type="text" placeholder="내 닉네임" maxlength="14" style="width:140px;" />
+          <input id="joinCodeInput" type="text" class="code-input" placeholder="코드" maxlength="3" />
+          <button id="joinRoomBtn" class="primary">코드 입장</button>
+          <button id="myReadyToggleBtn" class="success">준비 완료</button>
+        </div>
+        <div id="guestStatusBox" class="hint" style="margin-top:8px;">
+          방장이 만든 3자리 코드를 입력해 입장한 뒤, 오른쪽 참가자 목록의 <b>준비 완료</b> 버튼(또는 위 버튼)으로 준비 상태를 전환하세요.
+        </div>
+      </section>
+
+      <!-- Map & Rules Card -->
+      <section class="card">
+        <div class="card-title">
+          <span>전장 (10종 맵) &amp; 대전 설정</span>
+        </div>
+        <div class="row">
+          <label class="hint" style="min-width:70px;font-weight:700;color:var(--text);">맵 선택</label>
+          <select id="mapSelect" style="flex:1;min-width:200px;"></select>
+        </div>
+        <div class="row">
+          <label class="hint" style="min-width:70px;font-weight:700;color:var(--text);">바람 세기</label>
+          <select id="windModeSelect" style="flex:1;min-width:200px;">
+            <option value="normal">변화 바람 (턴마다 변동)</option>
+            <option value="strong">강풍 모드 (높은 변수)</option>
+            <option value="calm">무풍 모드 (연습용)</option>
           </select>
+        </div>
+        <div class="hint" style="margin-top:10px;">
+          • <b>조작 안내</b>: 좌/우 이동(<code>←</code><code>→</code> 또는 <code>A</code><code>D</code>), 포각 조절(<code>↑</code><code>↓</code> 또는 <code>W</code><code>S</code>), 파워 조절(<code>Q</code><code>E</code> 또는 게이지), 발사(<code>Space</code> 또는 <b>발사</b> 버튼).<br/>
+          • 모바일/태블릿에서는 하단 터치 패드로 바로 이동·각도·파워·발사를 조작할 수 있습니다.
+        </div>
+      </section>
+    </div>
 
-          <label style="font-size:0.82rem; color:var(--muted); font-weight:700;">바람 설정</label>
-          <select id="sel-wind">
-            <option value="dynamic">🍃 매 턴 변화</option>
-            <option value="fixed">🧭 고정 바람</option>
-            <option value="calm">☀️ 무풍</option>
-          </select>
-
-          <div style="background:#09101f; border:1px solid var(--border); border-radius:12px; padding:10px; font-size:0.78rem; color:#cbd5e1; line-height:1.55;">
-            <b>조작 안내:</b><br>
-            • <b>모바일/터치:</b> 하단 도크 <b>◀ ▶</b> 이동, <b>▲ ▼</b> 포각, 슬라이더 조절 후 <b>🔥 꾹 눌러 발사</b> 또는 <b>⚡ 즉시 발사</b><br>
-            • <b>PC 키보드:</b> 방향키(←/→ 이동, ↑/↓ 포각), <b>Space</b> 꾹 눌러 발사, <b>1/2/3</b> 무기, <b>R</b> 수리킷
+    <!-- Participants & Start Card -->
+    <div>
+      <section class="card">
+        <div class="card-title">
+          <span id="slotCountTitle">참가자 현황 (0/6)</span>
+          <div class="row" style="margin-bottom:0;">
+            <button id="addHumanBtn" class="small primary">+ 플레이어 추가</button>
+            <button id="addAiBtn" class="small warn">+ AI 추가</button>
           </div>
         </div>
+        <div id="slotList" class="slot-list"></div>
+
+        <div class="start-bar">
+          <div id="readySummaryText" class="hint">최소 2명 이상이 참여하면 방장이 게임을 시작할 수 있습니다.</div>
+          <button id="startGameBtn" class="success btn-start-big">▶ 게임 시작</button>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- BATTLE VIEW -->
+  <section id="battleView" class="battle-wrap" style="display:none;">
+    <div class="hud-strip">
+      <div class="hud-pill">
+        <span id="hudRoomCode" style="font-family:monospace;color:#7dd3fc;">---</span>
+        <span>|</span>
+        <span id="hudMapName">맵</span>
+        <span>|</span>
+        <span id="hudWind">바람 0</span>
+      </div>
+      <div id="playersStrip" class="players-strip"></div>
+      <div class="hud-pill">
+        <span id="hudTurnText">대기 중</span>
+      </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="controls-dock">
+      <div class="dock-group">
+        <button id="moveLeftBtn" class="touch-btn" title="왼쪽 이동">◀ 이동</button>
+        <button id="moveRightBtn" class="touch-btn" title="오른쪽 이동">이동 ▶</button>
+        <button id="angleUpBtn" class="touch-btn" title="각도 올리기">▲ 각도</button>
+        <button id="angleDownBtn" class="touch-btn" title="각도 내리기">▼ 각도</button>
       </div>
 
-      <div class="panel">
-        <div class="panel-header">
-          <span>👥 참가자 현황 (<span id="lbl-player-count">2</span>/6)</span>
-          <div style="display:flex; gap:6px;">
-            <button type="button" id="btn-add-human" class="btn-sm btn-primary">+ 플레이어</button>
-            <button type="button" id="btn-add-bot" class="btn-sm btn-accent">+ AI 추가</button>
-          </div>
-        </div>
-        <div id="list-slots" style="display:flex; flex-direction:column; gap:8px;"></div>
-        <button type="button" id="btn-start-game" class="btn-success" style="width:100%; font-size:1rem;">
-          ⚔️ 게임 시작
-        </button>
+      <div class="stat-readout">
+        <span>각도: <b id="readoutAngle">45°</b></span>
+        <span>연료: <b id="readoutFuel">100</b></span>
+        <span>
+          파워: <b id="readoutPower">55%</b>
+          <span class="power-bar-wrap"><i id="readoutPowerBar" class="power-bar-fill"></i></span>
+        </span>
+        <button id="powerDownBtn" class="touch-btn small" title="파워 감소">-</button>
+        <button id="powerUpBtn" class="touch-btn small" title="파워 증가">+</button>
       </div>
+
+      <div class="dock-group dock-fire">
+        <button id="fireBtn" class="fire-btn">💥 발사 (SPACE)</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+<!-- END OF MATCH / SCOREBOARD MODAL -->
+<div id="endModal" class="modal-backdrop">
+  <div class="modal-card">
+    <div id="endBannerTitle" class="modal-title">승리!</div>
+    <div id="endBannerSub" class="hint">전투가 종료되었습니다. 최종 스코어보드를 확인하세요.</div>
+
+    <table class="scoreboard-table">
+      <thead>
+        <tr>
+          <th>순위</th>
+          <th>참가자</th>
+          <th>구분</th>
+          <th>최종 점수</th>
+          <th>입힌 피해</th>
+          <th>남은 체력</th>
+          <th>격파 수</th>
+        </tr>
+      </thead>
+      <tbody id="scoreboardBody"></tbody>
+    </table>
+
+    <div class="row" style="justify-content:flex-end;margin-top:14px;">
+      <button id="rematchBtn" class="primary">같은 설정으로 재대결</button>
+      <button id="returnLobbyModalBtn">로비로 이동</button>
     </div>
   </div>
 </div>
 
-<!-- ==========================================================================
-     2. 전투 화면 (상단 캔버스 + 하단 분리형 터치/PC 조작 도크)
-     ========================================================================== -->
-<div id="screen-game" class="hidden">
-  <div class="canvas-stage">
-    <canvas id="game-canvas"></canvas>
-
-    <div class="hud-overlay">
-      <div class="hud-pill" style="display:flex; align-items:center; gap:8px;">
-        <button type="button" id="btn-leave-battle" class="btn-sm btn-danger" style="min-height:32px; padding:4px 9px;">✕</button>
-        <div>
-          <div style="display:flex; align-items:center; gap:5px;">
-            <span id="hud-dot" class="color-dot"></span>
-            <b id="hud-name">플레이어 1</b>
-            <span id="hud-tank" style="color:var(--muted); font-size:0.72rem;">(균형형)</span>
-          </div>
-          <div style="font-size:0.72rem; color:#fbbf24;">
-            <span id="hud-status">조준 중</span> · ⏱️ <b id="hud-sec" style="color:#fff;">30</b>초 · 🗺️ <span id="hud-map" style="color:#38bdf8;">맵</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="hud-pill" style="text-align:center;">
-        <div style="font-size:0.72rem; color:var(--muted);">바람</div>
-        <b id="hud-wind" style="color:#38bdf8;">무풍 (0)</b>
-      </div>
-
-      <div id="hud-chip-list" class="hud-players"></div>
-    </div>
-  </div>
-
-  <div class="control-dock">
-    <div class="dock-weapons">
-      <div class="weapon-list">
-        <button type="button" class="wpn-btn selected" data-wpn="normal">💣 [1] 일반탄</button>
-        <button type="button" class="wpn-btn" data-wpn="triple">🔱 [2] 3연발탄 (<span class="cnt">1</span>)</button>
-        <button type="button" class="wpn-btn" data-wpn="heavy">💥 [3] 고폭대형탄 (<span class="cnt">1</span>)</button>
-        <button type="button" id="btn-use-repair" class="wpn-btn">🧰 [R] 수리킷 (<span class="cnt">1</span>)</button>
-      </div>
-      <div style="font-size:0.76rem; font-weight:700; color:#38bdf8; white-space:nowrap;">
-        연료 <span id="hud-fuel">100%</span>
-      </div>
-    </div>
-
-    <div class="dock-controls">
-      <div class="dpad-cluster">
-        <div class="dpad-pair">
-          <span style="font-size:0.72rem; color:var(--muted);">이동</span>
-          <div class="dpad-buttons">
-            <button type="button" id="pad-left" class="pad-key" aria-label="왼쪽 이동">◀</button>
-            <button type="button" id="pad-right" class="pad-key" aria-label="오른쪽 이동">▶</button>
-          </div>
-        </div>
-        <div class="dpad-pair">
-          <span style="font-size:0.72rem; color:var(--muted);">포각 <b id="hud-angle" style="color:#38bdf8;">45°</b></span>
-          <div class="dpad-buttons">
-            <button type="button" id="pad-up" class="pad-key" aria-label="포각 올리기">▲</button>
-            <button type="button" id="pad-down" class="pad-key" aria-label="포각 내리기">▼</button>
-          </div>
-        </div>
-      </div>
-
-      <div class="gauge-box">
-        <div class="gauge-row">
-          <span style="color:#fbbf24;">파워: <span id="hud-power">50%</span></span>
-          <span style="color:#38bdf8;">POWER / FUEL</span>
-        </div>
-        <input type="range" id="rng-power" class="power-range" min="5" max="100" value="50">
-        <div class="bar-bg"><div id="bar-power" class="bar-power"></div></div>
-        <div class="bar-bg" style="height:4px;"><div id="bar-fuel" class="bar-fuel"></div></div>
-      </div>
-
-      <div class="fire-group">
-        <button type="button" id="btn-fire-hold" class="btn-fire-main">🔥 꾹 눌러 발사</button>
-        <button type="button" id="btn-fire-now" class="btn-fire-now">⚡ 즉시 발사</button>
-      </div>
-    </div>
-  </div>
-</div>
-
-<!-- ==========================================================================
-     3. 게임 종료 승리/패배 & 스코어보드 모달
-     ========================================================================== -->
-<div id="modal-result" class="modal-mask hidden">
-  <div class="modal-box" style="text-align:center;">
-    <div id="res-verdict" class="verdict-banner verdict-win">🏆 승리!</div>
-    <p id="res-sub" style="font-size:0.8rem; color:#cbd5e1;"></p>
-
-    <div class="score-table-wrap">
-      <table class="score-board">
-        <thead>
-          <tr>
-            <th>순위</th>
-            <th>플레이어</th>
-            <th>승패</th>
-            <th>스코어</th>
-            <th>피해량</th>
-            <th>남은 HP</th>
-            <th>격파</th>
-          </tr>
-        </thead>
-        <tbody id="res-tbody"></tbody>
-      </table>
-    </div>
-
-    <div style="display:flex; gap:8px;">
-      <button type="button" id="btn-rematch" class="btn-success" style="flex:1;">🔄 다시 대전</button>
-      <button type="button" id="btn-to-lobby" class="btn-primary" style="flex:1;">🏠 로비로</button>
-    </div>
-  </div>
-</div>
+<div id="toast" class="toast"></div>
 
 <script>
-/**
- * ============================================================================
- * 1. 기기/OS 자동 감지 및 3자리 초대코드 생성기
- * ============================================================================
- */
-function detectDeviceInfo() {
-  const ua = navigator.userAgent || "";
-  if (/iPhone/i.test(ua)) return "📱 iPhone (iOS)";
-  if (/iPad/i.test(ua) || (/Macintosh/i.test(ua) && navigator.maxTouchPoints > 1)) return "📟 iPad (iPadOS)";
-  if (/Android/i.test(ua)) {
-    const m = ua.match(/;\s*([^;)]+?)\s*Build\//i);
-    const model = m && m[1] ? m[1].trim() : "Android";
-    return `📱 ${model}`;
-  }
-  if (/Windows/i.test(ua)) return "💻 Windows PC";
-  if (/Macintosh/i.test(ua)) return "💻 macOS";
-  if (/Linux/i.test(ua)) return "🐧 Linux";
-  return "🖥️ 오프라인 기기";
-}
+(() => {
+  "use strict";
 
-function generateThreeCharCode() {
-  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  let code = "";
-  for (let i = 0; i < 3; i++) {
-    code += chars[Math.floor(Math.random() * chars.length)];
-  }
-  return code;
-}
+  const MAX_SLOTS = 6;
+  const STORAGE_PREFIX = "air_fortress_offline_v3_";
+  const CHANNEL_NAME = "air_fortress_offline_channel_v3";
+  const PLAYER_COLORS = ["#38bdf8", "#f97316", "#a855f7", "#22c55e", "#f43f5e", "#eab308"];
 
-/**
- * ============================================================================
- * 2. Web Audio API 합성 효과음 엔진 (오프라인 자립형)
- * ============================================================================
- */
-const Sound = (() => {
-  let ctx = null;
-  let enabled = true;
+  const MAPS = [
+    { id: 0, name: "1. 에메랄드 고원", skyTop: "#0c2d48", skyBot: "#1e5f74", groundTop: "#22c55e", groundBot: "#14532d", style: "hills" },
+    { id: 1, name: "2. 붉은 사막 협곡", skyTop: "#3b1712", skyBot: "#9a3412", groundTop: "#ea580c", groundBot: "#7c2d12", style: "canyon" },
+    { id: 2, name: "3. 설원 빙하 능선", skyTop: "#0f2942", skyBot: "#38bdf8", groundTop: "#e0f2fe", groundBot: "#0284c7", style: "glacier" },
+    { id: 3, name: "4. 화산 분화구 지대", skyTop: "#1f0909", skyBot: "#7f1d1d", groundTop: "#dc2626", groundBot: "#271010", style: "volcano" },
+    { id: 4, name: "5. 자수정 크레이터", skyTop: "#1a103c", skyBot: "#4c1d95", groundTop: "#c084fc", groundBot: "#3b0764", style: "crater" },
+    { id: 5, name: "6. 황금 사구 언덕", skyTop: "#2b2109", skyBot: "#854d0e", groundTop: "#facc15", groundBot: "#713f12", style: "dunes" },
+    { id: 6, name: "7. 심해 산호 절벽", skyTop: "#042f2e", skyBot: "#0f766e", groundTop: "#2dd4bf", groundBot: "#115e59", style: "cliffs" },
+    { id: 7, name: "8. 쌍둥이 첨탑 요새", skyTop: "#111827", skyBot: "#374151", groundTop: "#94a3b8", groundBot: "#1e293b", style: "towers" },
+    { id: 8, name: "9. 벚꽃 계곡 분지", skyTop: "#2e1027", skyBot: "#831843", groundTop: "#f472b6", groundBot: "#500724", style: "valley" },
+    { id: 9, name: "10. 달빛 분지 아레나", skyTop: "#060b19", skyBot: "#1e293b", groundTop: "#cbd5e1", groundBot: "#334155", style: "moon" }
+  ];
 
-  function ensure() {
-    if (!enabled) return null;
-    if (!ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC) ctx = new AC();
+  const clientId = "cli_" + Math.random().toString(36).slice(2, 9);
+  const channel = ("BroadcastChannel" in window) ? new BroadcastChannel(CHANNEL_NAME) : null;
+
+  // Web Audio Synthesizer (100% Offline)
+  const SoundFX = (() => {
+    let ctx = null;
+    let enabled = true;
+    function ensureCtx() {
+      if (!enabled) return null;
+      if (!ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC) ctx = new AC();
+      }
+      if (ctx && ctx.state === "suspended") ctx.resume().catch(() => {});
+      return ctx;
     }
-    if (ctx && ctx.state === "suspended") {
-      ctx.resume().catch(() => {});
-    }
-    return ctx;
-  }
-
-  function tone(freq, type, dur, vol = 0.2, endFreq = null) {
-    const c = ensure();
-    if (!c) return;
-    try {
+    function tone(freq, type, duration, gainVal, slideTo) {
+      const c = ensureCtx();
+      if (!c) return;
+      const now = c.currentTime;
       const osc = c.createOscillator();
-      const g = c.createGain();
-      osc.type = type;
-      osc.frequency.setValueAtTime(freq, c.currentTime);
-      if (endFreq) {
-        osc.frequency.exponentialRampToValueAtTime(endFreq, c.currentTime + dur);
-      }
-      g.gain.setValueAtTime(vol, c.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
-      osc.connect(g);
-      g.connect(c.destination);
-      osc.start();
-      osc.stop(c.currentTime + dur);
-    } catch (_) {}
-  }
-
-  function boom(scale = 1) {
-    const c = ensure();
-    if (!c) return;
-    try {
-      const dur = Math.max(0.18, 0.35 * scale);
-      const len = Math.floor(c.sampleRate * dur);
-      const buf = c.createBuffer(1, len, c.sampleRate);
-      const ch = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.3));
-      }
-      const src = c.createBufferSource();
-      src.buffer = buf;
-      const flt = c.createBiquadFilter();
-      flt.type = "lowpass";
-      flt.frequency.setValueAtTime(420, c.currentTime);
-      flt.frequency.exponentialRampToValueAtTime(55, c.currentTime + dur);
-      const g = c.createGain();
-      g.gain.setValueAtTime(0.36, c.currentTime);
-      g.gain.exponentialRampToValueAtTime(0.01, c.currentTime + dur);
-      src.connect(flt);
-      flt.connect(g);
-      g.connect(c.destination);
-      src.start();
-    } catch (_) {}
-  }
-
-  return {
-    unlock: ensure,
-    toggle: () => {
-      enabled = !enabled;
-      if (enabled) ensure();
-      return enabled;
-    },
-    fire: () => tone(240, "sawtooth", 0.22, 0.2, 65),
-    boom,
-    hit: () => tone(150, "square", 0.14, 0.17, 55),
-    heal: () => tone(440, "sine", 0.16, 0.17, 880),
-    join: () => {
-      tone(587, "sine", 0.12, 0.16);
-      setTimeout(() => tone(880, "sine", 0.18, 0.16), 90);
-    },
-    turn: () => tone(523, "sine", 0.11, 0.12),
-    win: () => {
-      [523, 659, 784, 1046].forEach((f, i) => {
-        setTimeout(() => tone(f, "triangle", 0.22, 0.17), i * 110);
-      });
+      const gain = c.createGain();
+      osc.type = type || "triangle";
+      osc.frequency.setValueAtTime(freq, now);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(Math.max(30, slideTo), now + duration);
+      gain.gain.setValueAtTime(gainVal || 0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(c.destination);
+      osc.start(now);
+      osc.stop(now + duration);
     }
-  };
-})();
-
-/**
- * ============================================================================
- * 3. 10종 지형 맵, 탱크 스펙, AI 1~5단계 및 전투 물리 엔진
- * ============================================================================
- */
-const MAPS = {
-  meadow_hills:      { label: "1. 초원 구릉",   sky: ["#0c4a6e","#0284c7","#bae6fd"], top: "#4ade80", mid: "#16a34a", deep: "#14532d", floating: false },
-  twin_peaks:        { label: "2. 쌍둥이 봉우리", sky: ["#1e1b4b","#4338ca","#c7d2fe"], top: "#94a3b8", mid: "#475569", deep: "#1e293b", floating: false },
-  canyon_basin:      { label: "3. 협곡 분지",   sky: ["#431407","#9a3412","#fed7aa"], top: "#fb923c", mid: "#c2410c", deep: "#7c2d12", floating: false },
-  volcanic_caldera:  { label: "4. 화산 칼데라", sky: ["#18181b","#7f1d1d","#fca5a5"], top: "#f97316", mid: "#991b1b", deep: "#27272a", floating: false },
-  terrace_plateau:   { label: "5. 계단식 고원", sky: ["#0f172a","#0f766e","#99f6e4"], top: "#2dd4bf", mid: "#0d9488", deep: "#134e4a", floating: false },
-  rocky_archipelago: { label: "6. 바위 군도",   sky: ["#082f49","#0369a1","#7dd3fc"], top: "#cbd5e1", mid: "#64748b", deep: "#0f172a", floating: true  },
-  desert_dunes:      { label: "7. 사막 사구",   sky: ["#451a03","#b45309","#fde68a"], top: "#fcd34d", mid: "#d97706", deep: "#78350f", floating: false },
-  glacial_snowfield: { label: "8. 설원 빙하",   sky: ["#090d16","#1d4ed8","#e0f2fe"], top: "#f8fafc", mid: "#38bdf8", deep: "#0369a1", floating: false },
-  fortress_ramparts: { label: "9. 요새 성벽",   sky: ["#1e293b","#334155","#cbd5e1"], top: "#eab308", mid: "#52525b", deep: "#18181b", floating: false },
-  abyss_crater:      { label: "10. 심연 분화구", sky: ["#190b28","#581c87","#e9d5ff"], top: "#c084fc", mid: "#6b21a8", deep: "#2e1065", floating: true  }
-};
-const MAP_KEYS = Object.keys(MAPS);
-
-const TANKS = {
-  balanced: { name: "균형형", hp: 1000, fuel: 110, speed: 1.75, dmg: 1.0  },
-  mortar:   { name: "고각포", hp: 920,  fuel: 105, speed: 1.45, dmg: 1.12 },
-  heavy:    { name: "중장갑", hp: 1250, fuel: 85,  speed: 1.25, dmg: 1.05 },
-  rapid:    { name: "속사형", hp: 900,  fuel: 140, speed: 2.15, dmg: 0.95 }
-};
-
-const WEAPONS = {
-  normal: { name: "일반탄",     damage: 250, radius: 54, count: 1, spread: 0 },
-  triple: { name: "3연발탄",     damage: 125, radius: 42, count: 3, spread: 0.065 },
-  heavy:  { name: "고폭대형탄", damage: 360, radius: 82, count: 1, spread: 0 }
-};
-
-const AI_SPEC = {
-  1: { label: "AI Lv.1 입문",   angErr: 15,  pwrErr: 17,  delay: 450, items: false },
-  2: { label: "AI Lv.2 초급",   angErr: 9,   pwrErr: 11,  delay: 500, items: false },
-  3: { label: "AI Lv.3 베테랑", angErr: 4,   pwrErr: 5,   delay: 560, items: true  },
-  4: { label: "AI Lv.4 숙련",   angErr: 1.6, pwrErr: 2.2, delay: 620, items: true  },
-  5: { label: "AI Lv.5 마스터", angErr: 0.3, pwrErr: 0.4, delay: 680, items: true  }
-};
-
-const COLORS = ["#38bdf8", "#f43f5e", "#10b981", "#f59e0b", "#a855f7", "#ec4899"];
-
-const Battle = (() => {
-  const W = 1600, H = 900, G = 0.28;
-  let canvas, ctx, tCanvas, tCtx, mask;
-  let timerId = null, rafId = null;
-
-  const st = {
-    running: false,
-    phase: "aim",
-    mapKey: "meadow_hills",
-    windMode: "dynamic",
-    wind: 0,
-    fixedWind: 0,
-    sec: 30,
-    players: [],
-    turn: 0,
-    shots: [],
-    sparks: [],
-    texts: [],
-    charging: false,
-    power: 50,
-    chargeDir: 1,
-    keys: {},
-    holdAct: null,
-    onSyncState: null,
-    onEnd: null
-  };
-
-  function setup(el, callbacks = {}) {
-    canvas = el;
-    ctx = canvas.getContext("2d");
-    tCanvas = document.createElement("canvas");
-    tCanvas.width = W;
-    tCanvas.height = H;
-    tCtx = tCanvas.getContext("2d");
-    mask = new Uint8Array(W * H);
-    st.onSyncState = callbacks.onSyncState || null;
-    st.onEnd = callbacks.onEnd || null;
-
-    const fit = () => {
-      if (!canvas || !canvas.parentElement) return;
-      const r = canvas.parentElement.getBoundingClientRect();
-      canvas.width = Math.max(300, Math.floor(r.width));
-      canvas.height = Math.max(180, Math.floor(r.height));
+    return {
+      isEnabled: () => enabled,
+      toggle: () => {
+        enabled = !enabled;
+        if (enabled) tone(520, "sine", 0.08, 0.1, 780);
+        return enabled;
+      },
+      click: () => tone(620, "sine", 0.05, 0.08, 820),
+      ready: () => { tone(523, "triangle", 0.08, 0.1); setTimeout(() => tone(659, "triangle", 0.11, 0.1), 70); },
+      fire: () => tone(240, "sawtooth", 0.18, 0.16, 75),
+      explosion: () => { tone(120, "square", 0.32, 0.2, 34); tone(70, "sawtooth", 0.36, 0.18, 25); },
+      victory: () => { [523, 659, 784, 1046].forEach((f, idx) => setTimeout(() => tone(f, "triangle", 0.16, 0.13), idx * 110)); },
+      defeat: () => { [392, 349, 311, 261].forEach((f, idx) => setTimeout(() => tone(f, "sawtooth", 0.2, 0.11), idx * 140)); }
     };
-    window.addEventListener("resize", fit);
-    fit();
+  })();
+
+  // Application State
+  const app = {
+    role: "host", // "host" | "guest"
+    roomCode: "",
+    rev: 0,
+    phase: "lobby", // "lobby" | "battle" | "ended"
+    selectedMapId: "random",
+    activeMapId: 0,
+    windMode: "normal",
+    wind: 0,
+    slots: [],
+    turnIndex: 0,
+    winnerId: null,
+    matchStats: {}
+  };
+
+  // Physics & Runtime Entities (local canvas render + turn actions)
+  const world = {
+    width: 1100,
+    height: 600,
+    terrain: [],
+    tanks: [],
+    projectile: null,
+    particles: [],
+    animating: false,
+    aiTimer: null,
+    keys: new Set(),
+    holdDir: 0,
+    holdAngle: 0,
+    holdPower: 0,
+    rafId: null
+  };
+
+  // DOM Elements
+  const el = {
+    syncStatusBadge: document.getElementById("syncStatusBadge"),
+    soundToggleBtn: document.getElementById("soundToggleBtn"),
+    backLobbyBtn: document.getElementById("backLobbyBtn"),
+    lobbyView: document.getElementById("lobbyView"),
+    battleView: document.getElementById("battleView"),
+    roomCodeDisplay: document.getElementById("roomCodeDisplay"),
+    createRoomBtn: document.getElementById("createRoomBtn"),
+    copyCodeBtn: document.getElementById("copyCodeBtn"),
+    roleBadge: document.getElementById("roleBadge"),
+    joinNameInput: document.getElementById("joinNameInput"),
+    joinCodeInput: document.getElementById("joinCodeInput"),
+    joinRoomBtn: document.getElementById("joinRoomBtn"),
+    myReadyToggleBtn: document.getElementById("myReadyToggleBtn"),
+    guestStatusBox: document.getElementById("guestStatusBox"),
+    mapSelect: document.getElementById("mapSelect"),
+    windModeSelect: document.getElementById("windModeSelect"),
+    slotCountTitle: document.getElementById("slotCountTitle"),
+    addHumanBtn: document.getElementById("addHumanBtn"),
+    addAiBtn: document.getElementById("addAiBtn"),
+    slotList: document.getElementById("slotList"),
+    readySummaryText: document.getElementById("readySummaryText"),
+    startGameBtn: document.getElementById("startGameBtn"),
+    hudRoomCode: document.getElementById("hudRoomCode"),
+    hudMapName: document.getElementById("hudMapName"),
+    hudWind: document.getElementById("hudWind"),
+    hudTurnText: document.getElementById("hudTurnText"),
+    playersStrip: document.getElementById("playersStrip"),
+    gameCanvas: document.getElementById("gameCanvas"),
+    moveLeftBtn: document.getElementById("moveLeftBtn"),
+    moveRightBtn: document.getElementById("moveRightBtn"),
+    angleUpBtn: document.getElementById("angleUpBtn"),
+    angleDownBtn: document.getElementById("angleDownBtn"),
+    powerDownBtn: document.getElementById("powerDownBtn"),
+    powerUpBtn: document.getElementById("powerUpBtn"),
+    fireBtn: document.getElementById("fireBtn"),
+    readoutAngle: document.getElementById("readoutAngle"),
+    readoutFuel: document.getElementById("readoutFuel"),
+    readoutPower: document.getElementById("readoutPower"),
+    readoutPowerBar: document.getElementById("readoutPowerBar"),
+    endModal: document.getElementById("endModal"),
+    endBannerTitle: document.getElementById("endBannerTitle"),
+    endBannerSub: document.getElementById("endBannerSub"),
+    scoreboardBody: document.getElementById("scoreboardBody"),
+    rematchBtn: document.getElementById("rematchBtn"),
+    returnLobbyModalBtn: document.getElementById("returnLobbyModalBtn"),
+    toast: document.getElementById("toast")
+  };
+
+  function showToast(msg) {
+    el.toast.textContent = msg;
+    el.toast.classList.add("show");
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.toast.classList.remove("show"), 2200);
   }
 
-  function heightAt(key, x, s1, s2) {
-    const nx = x / W;
-    const base = H * 0.62;
-    switch (key) {
-      case "twin_peaks":
-        return H * 0.72 - Math.exp(-Math.pow((x - 430) / 185, 2)) * 230 - Math.exp(-Math.pow((x - 1170) / 185, 2)) * 230;
-      case "canyon_basin":
-        return H * 0.78 - Math.pow(Math.abs(x - 800) / 800, 1.5) * 285 + Math.sin(nx * Math.PI * 6 + s2) * 16;
-      case "volcanic_caldera":
-        return H * 0.73 - Math.exp(-Math.pow((x - 800) / 360, 2)) * 215 + Math.exp(-Math.pow((x - 800) / 95, 2)) * 135;
-      case "terrace_plateau":
-        return Math.round((base + Math.sin(nx * Math.PI * 3 + s1) * 115) / 55) * 55;
-      case "rocky_archipelago":
-        return H * 0.64 + Math.sin(nx * Math.PI * 9 + s1) * 85 + Math.cos(nx * Math.PI * 17 + s2) * 45;
-      case "desert_dunes":
-        return H * 0.66 + Math.sin(nx * Math.PI * 4 + s1) * 95 + Math.sin(nx * Math.PI * 2 + s2) * 40;
-      case "glacial_snowfield":
-        return base - Math.abs(Math.sin(nx * Math.PI * 4 + s1)) * 150 + Math.cos(nx * Math.PI * 8 + s2) * 32;
-      case "fortress_ramparts":
-        return H * 0.66 + Math.sin(nx * Math.PI * 3 + s1) * 50;
-      case "abyss_crater":
-        return H * 0.58 + Math.exp(-Math.pow((x - 500) / 140, 2)) * 145 + Math.exp(-Math.pow((x - 1100) / 140, 2)) * 145;
-      default:
-        return base + Math.sin(nx * Math.PI * 3 + s1) * 70 + Math.cos(nx * Math.PI * 5 + s2) * 28;
+  function generate3Code() {
+    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    let code = "";
+    for (let i = 0; i < 3; i++) code += chars[Math.floor(Math.random() * chars.length)];
+    return code;
+  }
+
+  function normalizeCode(raw) {
+    return (raw || "").toUpperCase().replace(/[^A-Z0-9]/g, "").slice(0, 3);
+  }
+
+  function roomStorageKey(code) {
+    return STORAGE_PREFIX + "room_" + normalizeCode(code);
+  }
+
+  function makeSlot(kind, name, ready, aiLevel, ownerClientId) {
+    const idx = app.slots.length;
+    return {
+      id: "slot_" + Math.random().toString(36).slice(2, 8),
+      kind: kind || "human", // "human" | "ai"
+      name: name || (kind === "ai" ? `AI 봇 ${idx + 1}` : `플레이어 ${idx + 1}`),
+      color: PLAYER_COLORS[idx % PLAYER_COLORS.length],
+      ready: kind === "ai" ? true : !!ready,
+      aiLevel: aiLevel || 2,
+      ownerClientId: ownerClientId || clientId,
+      angle: 45,
+      power: 55,
+      fuel: 100
+    };
+  }
+
+  function buildSnapshot() {
+    return {
+      type: "STATE_SYNC",
+      senderId: clientId,
+      roomCode: app.roomCode,
+      rev: app.rev,
+      phase: app.phase,
+      selectedMapId: app.selectedMapId,
+      activeMapId: app.activeMapId,
+      windMode: app.windMode,
+      wind: app.wind,
+      slots: app.slots,
+      turnIndex: app.turnIndex,
+      winnerId: app.winnerId,
+      matchStats: app.matchStats,
+      tanks: world.tanks.map(t => ({ ...t })),
+      terrain: world.terrain.slice()
+    };
+  }
+
+  function broadcastMessage(msg) {
+    if (!msg.roomCode) return;
+    const payload = { ...msg, roomCode: normalizeCode(msg.roomCode), ts: Date.now() };
+    try {
+      localStorage.setItem(roomStorageKey(payload.roomCode), JSON.stringify(payload));
+    } catch (_) {}
+    if (channel) {
+      try { channel.postMessage(payload); } catch (_) {}
     }
   }
 
-  function buildTerrain(key) {
-    const pal = MAPS[key] || MAPS.meadow_hills;
-    st.mapKey = key;
-    tCtx.clearRect(0, 0, W, H);
-    mask.fill(0);
-
-    const s1 = Math.random() * Math.PI * 2;
-    const s2 = Math.random() * Math.PI * 2;
-
-    for (let x = 0; x < W; x++) {
-      if (pal.floating && ((x > 740 && x < 860) || x < 50 || x > W - 50)) continue;
-      const topY = Math.max(220, Math.min(H - 95, Math.floor(heightAt(key, x, s1, s2))));
-      const botY = pal.floating ? Math.min(H - 35, topY + 215 + Math.floor(Math.sin(x * 0.025 + s1) * 35)) : H;
-
-      tCtx.fillStyle = pal.top;
-      tCtx.fillRect(x, topY, 1, 10);
-      tCtx.fillStyle = pal.mid;
-      tCtx.fillRect(x, topY + 10, 1, 35);
-      tCtx.fillStyle = pal.deep;
-      tCtx.fillRect(x, topY + 45, 1, botY - (topY + 45));
-      for (let y = topY; y < botY; y++) {
-        mask[y * W + x] = 1;
-      }
+  function commitAndSync(bumpRev) {
+    if (bumpRev) app.rev += 1;
+    renderAll();
+    if (app.roomCode) {
+      broadcastMessage(buildSnapshot());
     }
+  }
 
-    if (key === "fortress_ramparts") {
-      for (let y = 330; y < 600; y++) {
-        for (let x = 765; x < 835; x++) {
-          mask[y * W + x] = 1;
-          tCtx.fillStyle = y < 342 ? pal.top : pal.mid;
-          tCtx.fillRect(x, y, 1, 1);
+  // Host merges guest join/ready/action requests into authoritative room state
+  function applyIncomingMessage(msg) {
+    if (!msg || !msg.roomCode) return;
+    const targetCode = normalizeCode(msg.roomCode);
+    if (!targetCode) return;
+
+    // Guest joins a room created by host
+    if (msg.type === "JOIN_REQUEST") {
+      if (app.role === "host" && app.roomCode === targetCode) {
+        let existing = app.slots.find(s => s.ownerClientId === msg.senderId);
+        if (!existing) {
+          if (app.slots.length >= MAX_SLOTS) return;
+          existing = makeSlot("human", msg.playerName || "참가자", false, 2, msg.senderId);
+          app.slots.push(existing);
+          showToast(`${existing.name} 님이 방에 입장했습니다.`);
+        } else if (msg.playerName) {
+          existing.name = msg.playerName;
         }
+        commitAndSync(true);
       }
+      return;
     }
-  }
 
-  function crater(cx, cy, r) {
-    const r2 = r * r;
-    const x0 = Math.max(0, Math.floor(cx - r)), x1 = Math.min(W - 1, Math.ceil(cx + r));
-    const y0 = Math.max(0, Math.floor(cy - r)), y1 = Math.min(H - 1, Math.ceil(cy + r));
-
-    tCtx.save();
-    tCtx.globalCompositeOperation = "destination-out";
-    tCtx.beginPath();
-    tCtx.arc(cx, cy, r, 0, Math.PI * 2);
-    tCtx.fill();
-    tCtx.restore();
-
-    for (let y = y0; y <= y1; y++) {
-      const dy = y - cy;
-      for (let x = x0; x <= x1; x++) {
-        if ((x - cx) * (x - cx) + dy * dy <= r2) {
-          mask[y * W + x] = 0;
+    // Guest toggles ready state
+    if (msg.type === "READY_REQUEST") {
+      if (app.role === "host" && app.roomCode === targetCode) {
+        let slot = app.slots.find(s => s.ownerClientId === msg.senderId);
+        if (!slot && app.slots.length < MAX_SLOTS) {
+          slot = makeSlot("human", msg.playerName || "참가자", !!msg.ready, 2, msg.senderId);
+          app.slots.push(slot);
+        } else if (slot) {
+          slot.ready = typeof msg.ready === "boolean" ? msg.ready : !slot.ready;
+          if (msg.playerName) slot.name = msg.playerName;
         }
+        SoundFX.ready();
+        commitAndSync(true);
+      }
+      return;
+    }
+
+    // Any window requests latest state
+    if (msg.type === "REQUEST_SYNC") {
+      if (app.role === "host" && app.roomCode === targetCode && app.rev > 0) {
+        broadcastMessage(buildSnapshot());
+      }
+      return;
+    }
+
+    // Guest or host receives authoritative STATE_SYNC
+    if (msg.type === "STATE_SYNC") {
+      if (app.roomCode !== targetCode) return;
+      if (msg.senderId === clientId) return;
+      if (typeof msg.rev === "number" && msg.rev <= app.rev && app.phase === msg.phase) {
+        return;
+      }
+      app.rev = typeof msg.rev === "number" ? msg.rev : app.rev + 1;
+      const prevPhase = app.phase;
+      app.phase = msg.phase || "lobby";
+      app.selectedMapId = msg.selectedMapId ?? "random";
+      app.activeMapId = typeof msg.activeMapId === "number" ? msg.activeMapId : 0;
+      app.windMode = msg.windMode || "normal";
+      app.wind = typeof msg.wind === "number" ? msg.wind : 0;
+      app.slots = Array.isArray(msg.slots) ? msg.slots : [];
+      app.turnIndex = typeof msg.turnIndex === "number" ? msg.turnIndex : 0;
+      app.winnerId = msg.winnerId ?? null;
+      app.matchStats = msg.matchStats || {};
+
+      if (Array.isArray(msg.terrain) && msg.terrain.length > 0) {
+        world.terrain = msg.terrain.slice();
+      }
+      if (Array.isArray(msg.tanks)) {
+        world.tanks = msg.tanks.map(t => ({ ...t }));
+      }
+
+      if (prevPhase !== "battle" && app.phase === "battle") {
+        enterBattleUI();
+      } else if (app.phase === "lobby" && prevPhase !== "lobby") {
+        enterLobbyUI();
+      }
+
+      renderAll();
+      if (app.phase === "ended") {
+        openEndModal();
+      } else {
+        el.endModal.classList.remove("open");
       }
     }
   }
 
-  function solid(x, y) {
-    const ix = Math.floor(x), iy = Math.floor(y);
-    if (ix < 0 || ix >= W || iy < 0 || iy >= H) return false;
-    return mask[iy * W + ix] === 1;
+  if (channel) {
+    channel.onmessage = (ev) => applyIncomingMessage(ev.data);
+  }
+  window.addEventListener("storage", (ev) => {
+    if (!ev.key || !ev.key.startsWith(STORAGE_PREFIX) || !ev.newValue) return;
+    try {
+      applyIncomingMessage(JSON.parse(ev.newValue));
+    } catch (_) {}
+  });
+
+  // Map & Terrain Generator (10 Maps)
+  function generateTerrainForMap(mapId) {
+    const w = world.width;
+    const h = world.height;
+    const arr = new Array(w).fill(0);
+    const base = h * 0.64;
+
+    for (let x = 0; x < w; x++) {
+      const nx = x / w;
+      let y = base;
+      switch (mapId) {
+        case 0: // 에메랄드 고원
+          y = base - Math.sin(nx * Math.PI * 3) * 75 - Math.cos(nx * Math.PI * 7) * 25;
+          break;
+        case 1: // 붉은 사막 협곡
+          y = base + Math.sin(nx * Math.PI * 4) * 95 + (Math.abs(nx - 0.5) < 0.08 ? 85 : -20);
+          break;
+        case 2: // 설원 빙하 능선
+          y = base - Math.abs(Math.sin(nx * Math.PI * 3.5)) * 125;
+          break;
+        case 3: // 화산 분화구 지대
+          y = base - 60 + Math.pow(Math.sin(nx * Math.PI * 2), 2) * 140;
+          break;
+        case 4: // 자수정 크레이터
+          y = base - Math.cos(nx * Math.PI * 4) * 80 + Math.sin(nx * Math.PI * 9) * 30;
+          break;
+        case 5: // 황금 사구 언덕
+          y = base - Math.sin(nx * Math.PI * 2.5 + 0.4) * 90 - Math.sin(nx * Math.PI * 6) * 20;
+          break;
+        case 6: // 심해 산호 절벽
+          y = base - (Math.floor(nx * 5) % 2 === 0 ? 95 : -35) - Math.sin(nx * Math.PI * 10) * 14;
+          break;
+        case 7: // 쌍둥이 첨탑 요새
+          {
+            const d1 = Math.exp(-Math.pow((nx - 0.28) * 14, 2)) * 155;
+            const d2 = Math.exp(-Math.pow((nx - 0.72) * 14, 2)) * 155;
+            y = base + 25 - d1 - d2;
+          }
+          break;
+        case 8: // 벚꽃 계곡 분지
+          y = base + Math.cos(nx * Math.PI * 2) * 95 - Math.sin(nx * Math.PI * 5) * 25;
+          break;
+        case 9: // 달빛 분지 아레나
+        default:
+          y = base - Math.sin(nx * Math.PI * 3 + 1.1) * 85 - Math.cos(nx * Math.PI * 6) * 25;
+          break;
+      }
+      arr[x] = Math.max(h * 0.28, Math.min(h - 48, Math.round(y)));
+    }
+    return arr;
   }
 
-  function emitSync() {
-    if (!st.onSyncState) return;
-    st.onSyncState({
-      mapKey: st.mapKey,
-      wind: st.wind,
-      turn: st.turn,
-      phase: st.phase,
-      players: st.players.map(p => ({
-        id: p.id, name: p.name, device: p.device, kind: p.kind, aiLv: p.aiLv,
-        color: p.color, x: p.x, y: p.y, angle: p.angle, hp: p.hp, maxHp: p.maxHp,
-        fuel: p.fuel, maxFuel: p.maxFuel, alive: p.alive, wpn: p.wpn,
-        ammo: p.ammo, repair: p.repair, dealt: p.dealt, kills: p.kills, score: p.score
-      }))
-    });
+  function rollWind() {
+    const baseMax = app.windMode === "strong" ? 18 : app.windMode === "calm" ? 0 : 9;
+    if (baseMax === 0) return 0;
+    const val = (Math.random() * 2 - 1) * baseMax;
+    return Math.round(val * 10) / 10;
   }
 
-  function applyRemoteSync(snap) {
-    if (!snap || !snap.players) return;
-    if (snap.mapKey && snap.mapKey !== st.mapKey) buildTerrain(snap.mapKey);
-    st.wind = snap.wind;
-    st.turn = snap.turn;
-    st.phase = snap.phase;
-    st.players = snap.players.map(sp => ({
-      ...sp,
-      spec: TANKS.balanced,
-      vy: 0,
-      slope: 0
-    }));
-    syncHUD();
-  }
+  function initMatch() {
+    const mapId = app.selectedMapId === "random"
+      ? Math.floor(Math.random() * MAPS.length)
+      : Number(app.selectedMapId) || 0;
+    app.activeMapId = mapId;
+    app.wind = rollWind();
+    app.phase = "battle";
+    app.winnerId = null;
+    app.turnIndex = 0;
+    app.matchStats = {};
 
-  function start(slots, mapChoice, windMode) {
-    const r = canvas.parentElement.getBoundingClientRect();
-    canvas.width = Math.max(300, Math.floor(r.width));
-    canvas.height = Math.max(180, Math.floor(r.height));
-
-    const chosenKey = (!mapChoice || mapChoice === "random")
-      ? MAP_KEYS[Math.floor(Math.random() * MAP_KEYS.length)]
-      : mapChoice;
-
-    st.windMode = windMode || "dynamic";
-    st.fixedWind = Math.round(Math.random() * 34 - 17);
-    buildTerrain(chosenKey);
-
-    const pal = MAPS[chosenKey];
-    const active = slots.filter(s => s.kind !== "empty");
-    const stepX = (W - 320) / Math.max(1, active.length - 1);
-
-    st.players = active.map((s, idx) => {
-      const spec = TANKS[s.tank] || TANKS.balanced;
-      let sx = active.length === 1 ? W / 2 : 160 + idx * stepX;
-      if (pal.floating && sx > 725 && sx < 875) sx = idx % 2 === 0 ? 685 : 915;
-      let sy = 100;
-      while (sy < H - 40 && !solid(sx, sy)) sy++;
-
-      return {
-        id: idx,
-        name: s.name,
-        device: s.device,
-        kind: s.kind,
-        aiLv: s.aiLv || 3,
-        color: s.color,
-        spec,
-        x: sx,
-        y: sy - 2,
-        vy: 0,
-        angle: sx < W / 2 ? 45 : 135,
-        slope: 0,
-        hp: spec.hp,
-        maxHp: spec.hp,
-        fuel: spec.fuel,
-        maxFuel: spec.fuel,
-        alive: true,
-        wpn: "normal",
-        ammo: { triple: 1, heavy: 1 },
-        repair: 1,
-        dealt: 0,
+    world.terrain = generateTerrainForMap(mapId);
+    const count = app.slots.length;
+    world.tanks = app.slots.map((slot, idx) => {
+      const margin = 110;
+      const span = world.width - margin * 2;
+      const x = count === 1 ? world.width * 0.5 : Math.round(margin + (span * idx) / (count - 1));
+      const groundY = world.terrain[Math.max(0, Math.min(world.width - 1, x))] || (world.height * 0.6);
+      app.matchStats[slot.id] = {
+        slotId: slot.id,
+        name: slot.name,
+        kind: slot.kind,
+        color: slot.color,
+        score: 0,
+        damageDealt: 0,
+        hp: 100,
         kills: 0,
-        score: 0
+        alive: true
+      };
+      return {
+        slotId: slot.id,
+        name: slot.name,
+        kind: slot.kind,
+        aiLevel: slot.aiLevel || 2,
+        color: slot.color,
+        x,
+        y: groundY - 12,
+        angle: idx < count / 2 ? 45 : 135,
+        power: 55,
+        fuel: 100,
+        hp: 100,
+        alive: true
       };
     });
 
-    st.shots = [];
-    st.sparks = [];
-    st.texts = [];
-    st.running = true;
-    toast(`🗺️ 전장: ${pal.label}`);
-    nextTurn(0);
-    emitSync();
-
-    if (rafId) cancelAnimationFrame(rafId);
-    rafId = requestAnimationFrame(loop);
+    world.projectile = null;
+    world.particles = [];
+    world.animating = false;
+    enterBattleUI();
+    commitAndSync(true);
+    scheduleAiTurnIfNeeded();
   }
 
-  function stop() {
-    st.running = false;
-    if (timerId) { clearInterval(timerId); timerId = null; }
-    if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
+  function enterBattleUI() {
+    document.body.classList.add("in-battle");
+    el.lobbyView.style.display = "none";
+    el.battleView.style.display = "flex";
+    el.backLobbyBtn.style.display = "inline-block";
+    resizeCanvas();
   }
 
-  function nextTurn(idx) {
-    if (timerId) clearInterval(timerId);
-    let tries = 0;
-    while (!st.players[idx].alive && tries < st.players.length) {
-      idx = (idx + 1) % st.players.length;
-      tries++;
+  function enterLobbyUI() {
+    clearTimeout(world.aiTimer);
+    document.body.classList.remove("in-battle");
+    el.battleView.style.display = "none";
+    el.lobbyView.style.display = "grid";
+    el.backLobbyBtn.style.display = "none";
+    el.endModal.classList.remove("open");
+  }
+
+  // Lobby & Slot Controls
+  function initMapOptions() {
+    el.mapSelect.innerHTML = `<option value="random">랜덤 맵 (10가지 맵 중 무작위)</option>`;
+    MAPS.forEach(m => {
+      const opt = document.createElement("option");
+      opt.value = String(m.id);
+      opt.textContent = m.name;
+      el.mapSelect.appendChild(opt);
+    });
+  }
+
+  function createNewRoom() {
+    app.role = "host";
+    app.roomCode = generate3Code();
+    app.phase = "lobby";
+    app.winnerId = null;
+    app.slots = [makeSlot("human", "방장", true, 2, clientId)];
+    el.joinCodeInput.value = app.roomCode;
+    el.roomCodeDisplay.textContent = app.roomCode;
+    SoundFX.click();
+    showToast(`3자리 초대코드 [${app.roomCode}] 방이 생성되었습니다.`);
+    commitAndSync(true);
+  }
+
+  function joinRoomByCode() {
+    const code = normalizeCode(el.joinCodeInput.value);
+    if (code.length !== 3) {
+      showToast("3자리 초대코드를 입력해 주세요.");
+      return;
     }
-    st.turn = idx;
-    const p = st.players[idx];
-    p.fuel = p.maxFuel;
-    p.wpn = "normal";
-    st.phase = "aim";
-    st.charging = false;
-    st.sec = 30;
+    const nick = (el.joinNameInput.value || "").trim() || "참가자";
+    app.roomCode = code;
+    el.roomCodeDisplay.textContent = code;
+    el.joinCodeInput.value = code;
 
-    if (st.windMode === "calm") st.wind = 0;
-    else if (st.windMode === "fixed") st.wind = st.fixedWind;
-    else st.wind = Math.max(-22, Math.min(22, st.wind + Math.round(Math.random() * 16 - 8)));
-
-    Sound.turn();
-    syncHUD();
-    emitSync();
-
-    timerId = setInterval(() => {
-      if (!st.running || st.phase !== "aim") return;
-      st.sec--;
-      document.getElementById("hud-sec").textContent = Math.max(0, st.sec);
-      if (st.sec <= 0) {
-        toast("⏰ 제한 시간 종료! 다음 턴으로 넘어갑니다.");
-        nextTurn((st.turn + 1) % st.players.length);
-      }
-    }, 1000);
-
-    if (p.kind === "ai" && st.running) {
-      runAI(p);
-    }
-  }
-
-  function movePlayer(p, dir) {
-    if (st.phase !== "aim" || !p.alive || p.fuel <= 0) return;
-    const nx = Math.max(24, Math.min(W - 24, p.x + p.spec.speed * dir));
-    let ny = p.y, ok = false;
-    for (let dy = -12; dy <= 14; dy++) {
-      if (solid(nx, p.y + dy) && !solid(nx, p.y + dy - 1)) {
-        ny = p.y + dy - 1;
-        ok = true;
-        break;
-      }
-    }
-    if (ok || !solid(nx, p.y)) {
-      p.x = nx;
-      if (ok) p.y = ny;
-      p.fuel = Math.max(0, p.fuel - 1.1);
-      syncHUD();
-    }
-  }
-
-  function changeAngle(p, d) {
-    if (st.phase !== "aim" || !p.alive) return;
-    p.angle = (p.angle + d + 360) % 360;
-    if (p.angle > 180 && p.angle < 270) p.angle = 180;
-    if (p.angle >= 270) p.angle = 0;
-    syncHUD();
-  }
-
-  function fire(p, pwrPct) {
-    if (st.phase !== "aim" || !p.alive) return;
-    if (timerId) clearInterval(timerId);
-    st.phase = "firing";
-    st.charging = false;
-
-    const wKey = p.wpn || "normal";
-    if (wKey !== "normal" && p.ammo[wKey] > 0) p.ammo[wKey]--;
-    const w = WEAPONS[wKey] || WEAPONS.normal;
-    const rad = (p.angle * Math.PI) / 180;
-    const spd = 4.5 + (pwrPct / 100) * 19.5;
-    const dmg = Math.round(w.damage * p.spec.dmg);
-
-    Sound.fire();
-    for (let i = 0; i < w.count; i++) {
-      const a = rad + (i - (w.count - 1) / 2) * w.spread;
-      st.shots.push({
-        owner: p.id,
-        color: p.color,
-        x: p.x + Math.cos(a) * 26,
-        y: (p.y - 12) - Math.sin(a) * 26,
-        vx: Math.cos(a) * spd,
-        vy: -Math.sin(a) * spd,
-        dmg,
-        rad: w.radius,
-        trail: []
-      });
-    }
-    syncHUD();
-    emitSync();
-  }
-
-  function useRepair(p) {
-    if (st.phase !== "aim" || !p.alive || p.repair <= 0) return;
-    p.repair--;
-    const add = Math.round(p.maxHp * 0.3);
-    p.hp = Math.min(p.maxHp, p.hp + add);
-    p.score += 100;
-    Sound.heal();
-    addText(p.x, p.y - 34, `+${add} 수리!`, "#34d399");
-    syncHUD();
-    emitSync();
-  }
-
-  function runAI(ai) {
-    const spec = AI_SPEC[ai.aiLv] || AI_SPEC[3];
-    const foes = st.players.filter(p => p.alive && p.id !== ai.id);
-    if (!foes.length) return;
-    foes.sort((a, b) => Math.hypot(a.x - ai.x, a.y - ai.y) - Math.hypot(b.x - ai.x, b.y - ai.y));
-    const target = foes[0];
-
-    if (spec.items) {
-      if (ai.hp < ai.maxHp * 0.45 && ai.repair > 0) useRepair(ai);
-      else if (ai.aiLv >= 4 && ai.ammo.heavy > 0 && Math.random() < 0.6) ai.wpn = "heavy";
-      else if (ai.aiLv >= 3 && ai.ammo.triple > 0 && Math.random() < 0.5) ai.wpn = "triple";
-    }
-
-    setTimeout(() => {
-      if (!st.running || st.turn !== ai.id) return;
-      const right = target.x >= ai.x;
-      const candAng = right ? [35, 50, 65, 75, 25] : [145, 130, 115, 105, 155];
-      let bestA = right ? 45 : 135, bestP = 55, bestD = Infinity;
-
-      for (const a of candAng) {
-        const rad = (a * Math.PI) / 180;
-        for (let pwr = 15; pwr <= 100; pwr += 4) {
-          const spd = 4.5 + (pwr / 100) * 19.5;
-          let sx = ai.x + Math.cos(rad) * 26, sy = (ai.y - 12) - Math.sin(rad) * 26;
-          let vx = Math.cos(rad) * spd, vy = -Math.sin(rad) * spd;
-          for (let k = 0; k < 240; k++) {
-            vx += st.wind * 0.0045;
-            vy += G;
-            sx += vx;
-            sy += vy;
-            const d = Math.hypot(sx - target.x, sy - (target.y - 10));
-            if (d < bestD) { bestD = d; bestA = a; bestP = pwr; }
-            if (solid(sx, sy) || sy > H || sx < 0 || sx > W) break;
+    // Check if localStorage already has an active host room for this code
+    let foundHost = false;
+    try {
+      const raw = localStorage.getItem(roomStorageKey(code));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.roomCode === code && Array.isArray(parsed.slots)) {
+          foundHost = true;
+          app.rev = parsed.rev || 1;
+          app.selectedMapId = parsed.selectedMapId ?? "random";
+          app.windMode = parsed.windMode || "normal";
+          app.slots = parsed.slots.slice();
+          if (!app.slots.some(s => s.ownerClientId === clientId) && app.slots.length < MAX_SLOTS) {
+            app.slots.push(makeSlot("human", nick, false, 2, clientId));
           }
         }
       }
+    } catch (_) {}
 
-      ai.angle = Math.round(Math.max(5, Math.min(175, bestA + (Math.random() * 2 - 1) * spec.angErr)));
-      const pwrFinal = Math.max(10, Math.min(100, bestP + (Math.random() * 2 - 1) * spec.pwrErr));
-      syncHUD();
+    if (!foundHost) {
+      app.role = "guest";
+      if (!app.slots.some(s => s.ownerClientId === clientId)) {
+        app.slots = [makeSlot("human", nick, false, 2, clientId)];
+      }
+    }
 
-      setTimeout(() => {
-        if (st.running && st.turn === ai.id) fire(ai, pwrFinal);
-      }, 280);
-    }, spec.delay);
+    SoundFX.click();
+    broadcastMessage({
+      type: "JOIN_REQUEST",
+      roomCode: code,
+      senderId: clientId,
+      playerName: nick
+    });
+    broadcastMessage({
+      type: "REQUEST_SYNC",
+      roomCode: code,
+      senderId: clientId
+    });
+    if (foundHost && app.role === "host") {
+      commitAndSync(true);
+    } else {
+      renderAll();
+    }
+    showToast(`[${code}] 방에 입장했습니다.`);
   }
 
-  function addSparks(x, y, col, n) {
-    for (let i = 0; i < n; i++) {
-      const a = Math.random() * Math.PI * 2, s = 1.5 + Math.random() * 6;
-      st.sparks.push({
-        x, y,
-        vx: Math.cos(a) * s,
-        vy: Math.sin(a) * s - 2,
-        life: 1,
-        col: Math.random() < 0.45 ? "#fbbf24" : col
+  function toggleReadyForSlot(slotId) {
+    const slot = app.slots.find(s => s.id === slotId);
+    if (!slot || slot.kind !== "human") return;
+    slot.ready = !slot.ready;
+    SoundFX.ready();
+
+    if (app.role === "host") {
+      commitAndSync(true);
+    } else {
+      renderAll();
+      broadcastMessage({
+        type: "READY_REQUEST",
+        roomCode: app.roomCode,
+        senderId: clientId,
+        playerName: slot.name,
+        ready: slot.ready
       });
     }
+    showToast(slot.ready ? `${slot.name} 준비 완료!` : `${slot.name} 준비 취소`);
   }
 
-  function addText(x, y, txt, col) {
-    st.texts.push({ x, y, txt, col, life: 1 });
-  }
-
-  function checkEnd() {
-    const alive = st.players.filter(p => p.alive);
-    if (alive.length <= 1) {
-      stop();
-      Sound.win();
-      const winner = alive[0] || null;
-      if (winner) winner.score += 500;
-      emitSync();
-      if (st.onEnd) st.onEnd(winner, st.players);
-      return true;
+  function toggleMyReady() {
+    if (!app.roomCode) {
+      createNewRoom();
     }
-    return false;
+    let mySlot = app.slots.find(s => s.ownerClientId === clientId && s.kind === "human");
+    if (!mySlot) {
+      mySlot = app.slots.find(s => s.kind === "human");
+    }
+    if (!mySlot && app.slots.length < MAX_SLOTS) {
+      const nick = (el.joinNameInput.value || "").trim() || "참가자";
+      mySlot = makeSlot("human", nick, true, 2, clientId);
+      app.slots.push(mySlot);
+      SoundFX.ready();
+      if (app.role === "host") commitAndSync(true);
+      else {
+        renderAll();
+        broadcastMessage({ type: "READY_REQUEST", roomCode: app.roomCode, senderId: clientId, playerName: nick, ready: true });
+      }
+      return;
+    }
+    if (mySlot) toggleReadyForSlot(mySlot.id);
+  }
+
+  function addParticipant(kind) {
+    if (!app.roomCode) createNewRoom();
+    if (app.slots.length >= MAX_SLOTS) {
+      showToast(`최대 ${MAX_SLOTS}명까지만 참가할 수 있습니다.`);
+      return;
+    }
+    const idx = app.slots.length + 1;
+    const slot = makeSlot(
+      kind,
+      kind === "ai" ? `AI 봇 Lv.${2}` : `플레이어 ${idx}`,
+      kind === "ai" ? true : false,
+      2,
+      clientId
+    );
+    app.slots.push(slot);
+    SoundFX.click();
+    commitAndSync(true);
+  }
+
+  function removeSlot(slotId) {
+    if (app.slots.length <= 1) {
+      showToast("최소 1명의 참가자가 필요합니다.");
+      return;
+    }
+    app.slots = app.slots.filter(s => s.id !== slotId);
+    SoundFX.click();
+    commitAndSync(true);
+  }
+
+  function canStartGame() {
+    if (app.slots.length < 2) return false;
+    return true;
+  }
+
+  function renderLobby() {
+    el.roomCodeDisplay.textContent = app.roomCode || "---";
+    el.roleBadge.textContent = app.role === "host" ? "방장 모드" : "참가자 모드";
+    el.roleBadge.className = "badge " + (app.role === "host" ? "ok" : "wait");
+    el.syncStatusBadge.textContent = app.roomCode
+      ? `코드 ${app.roomCode} · 동기화 활성`
+      : "로비 대기";
+    el.syncStatusBadge.className = "badge " + (app.roomCode ? "ok" : "");
+
+    el.mapSelect.value = String(app.selectedMapId);
+    el.windModeSelect.value = app.windMode;
+    el.slotCountTitle.textContent = `참가자 현황 (${app.slots.length}/${MAX_SLOTS})`;
+
+    const mySlot = app.slots.find(s => s.ownerClientId === clientId && s.kind === "human") || app.slots.find(s => s.kind === "human");
+    if (mySlot) {
+      el.myReadyToggleBtn.textContent = mySlot.ready ? "준비 취소" : "준비 완료";
+      el.myReadyToggleBtn.className = mySlot.ready ? "warn" : "success";
+    } else {
+      el.myReadyToggleBtn.textContent = "준비 완료";
+      el.myReadyToggleBtn.className = "success";
+    }
+
+    el.slotList.innerHTML = "";
+    app.slots.forEach((slot, idx) => {
+      const card = document.createElement("div");
+      card.className = "slot-card" + (slot.ready ? " is-ready" : "");
+
+      const left = document.createElement("div");
+      left.className = "slot-left";
+
+      const dot = document.createElement("span");
+      dot.className = "color-dot";
+      dot.style.color = slot.color;
+      dot.style.background = slot.color;
+
+      const nameInput = document.createElement("input");
+      nameInput.type = "text";
+      nameInput.className = "slot-name-input";
+      nameInput.value = slot.name;
+      nameInput.maxLength = 14;
+      nameInput.addEventListener("change", () => {
+        slot.name = nameInput.value.trim() || (slot.kind === "ai" ? `AI ${idx + 1}` : `플레이어 ${idx + 1}`);
+        commitAndSync(true);
+      });
+
+      const kindBadge = document.createElement("span");
+      kindBadge.className = "badge " + (slot.kind === "ai" ? "wait" : "");
+      kindBadge.textContent = slot.kind === "ai" ? `AI Lv.${slot.aiLevel}` : "사람";
+
+      const statusBadge = document.createElement("span");
+      statusBadge.className = "badge " + (slot.ready ? "ok" : "");
+      statusBadge.textContent = slot.ready ? "준비 완료" : "대기 중";
+
+      left.append(dot, nameInput, kindBadge, statusBadge);
+
+      const right = document.createElement("div");
+      right.className = "slot-right";
+
+      if (slot.kind === "ai") {
+        const aiSel = document.createElement("select");
+        aiSel.style.padding = "5px 8px";
+        aiSel.style.fontSize = "12px";
+        for (let lv = 1; lv <= 5; lv++) {
+          const op = document.createElement("option");
+          op.value = String(lv);
+          op.textContent = `Lv.${lv}`;
+          if (slot.aiLevel === lv) op.selected = true;
+          aiSel.appendChild(op);
+        }
+        aiSel.addEventListener("change", () => {
+          slot.aiLevel = Number(aiSel.value);
+          slot.name = `AI Lv.${slot.aiLevel} (#${idx + 1})`;
+          commitAndSync(true);
+        });
+        right.appendChild(aiSel);
+      } else {
+        const readyBtn = document.createElement("button");
+        readyBtn.className = "small " + (slot.ready ? "warn" : "success");
+        readyBtn.textContent = slot.ready ? "준비 취소" : "준비 완료";
+        readyBtn.addEventListener("click", () => toggleReadyForSlot(slot.id));
+        right.appendChild(readyBtn);
+      }
+
+      if (app.slots.length > 1) {
+        const delBtn = document.createElement("button");
+        delBtn.className = "small danger";
+        delBtn.textContent = "제거";
+        delBtn.addEventListener("click", () => removeSlot(slot.id));
+        right.appendChild(delBtn);
+      }
+
+      card.append(left, right);
+      el.slotList.appendChild(card);
+    });
+
+    const readyCount = app.slots.filter(s => s.ready).length;
+    const canStart = canStartGame();
+    el.startGameBtn.disabled = !canStart;
+    if (app.slots.length < 2) {
+      el.readySummaryText.textContent = "최소 2명(사람 또는 AI)이 있어야 게임을 시작할 수 있습니다.";
+    } else {
+      el.readySummaryText.textContent = `준비 완료: ${readyCount}/${app.slots.length}명 · 방장이 게임 시작을 누르면 전투가 시작됩니다.`;
+    }
+  }
+
+  // Battle Logic
+  function getActiveTank() {
+    if (!world.tanks.length) return null;
+    return world.tanks[app.turnIndex % world.tanks.length] || null;
+  }
+
+  function advanceTurn() {
+    if (!world.tanks.length) return;
+    const aliveTanks = world.tanks.filter(t => t.alive);
+    if (aliveTanks.length <= 1) {
+      finishMatch(aliveTanks[0] || null);
+      return;
+    }
+    let nextIdx = app.turnIndex;
+    for (let i = 0; i < world.tanks.length; i++) {
+      nextIdx = (nextIdx + 1) % world.tanks.length;
+      if (world.tanks[nextIdx].alive) {
+        app.turnIndex = nextIdx;
+        world.tanks[nextIdx].fuel = 100;
+        break;
+      }
+    }
+    app.wind = rollWind();
+    world.animating = false;
+    commitAndSync(true);
+    scheduleAiTurnIfNeeded();
+  }
+
+  function finishMatch(winnerTank) {
+    app.phase = "ended";
+    app.winnerId = winnerTank ? winnerTank.slotId : null;
+    world.animating = false;
+    clearTimeout(world.aiTimer);
+    if (winnerTank && winnerTank.kind === "human") SoundFX.victory();
+    else SoundFX.defeat();
+    commitAndSync(true);
+    openEndModal();
+  }
+
+  function openEndModal() {
+    const statsList = Object.values(app.matchStats).sort((a, b) => {
+      if (b.score !== a.score) return b.score - a.score;
+      return b.damageDealt - a.damageDealt;
+    });
+    const winner = statsList[0];
+    if (winner) {
+      el.endBannerTitle.textContent = `🏆 ${winner.name} 승리!`;
+      el.endBannerSub.textContent = `최종 점수 ${winner.score}점 · 입힌 피해 ${winner.damageDealt} · 격파 ${winner.kills}회`;
+    } else {
+      el.endBannerTitle.textContent = "전투 종료";
+      el.endBannerSub.textContent = "최종 스코어보드를 확인하세요.";
+    }
+
+    el.scoreboardBody.innerHTML = "";
+    statsList.forEach((st, index) => {
+      const tr = document.createElement("tr");
+      if (index === 0) tr.className = "winner-row";
+      tr.innerHTML = `
+        <td><b>#${index + 1}</b></td>
+        <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${st.color};margin-right:6px;"></span>${st.name}</td>
+        <td>${st.kind === "ai" ? "AI" : "사람"}</td>
+        <td><b>${st.score}</b></td>
+        <td>${st.damageDealt}</td>
+        <td>${Math.max(0, Math.round(st.hp))}</td>
+        <td>${st.kills}</td>
+      `;
+      el.scoreboardBody.appendChild(tr);
+    });
+    el.endModal.classList.add("open");
+  }
+
+  function fireCurrentTank(overrideAngle, overridePower) {
+    if (app.phase !== "battle" || world.animating || world.projectile) return;
+    const tank = getActiveTank();
+    if (!tank || !tank.alive) return;
+
+    const angleDeg = typeof overrideAngle === "number" ? overrideAngle : tank.angle;
+    const powerPct = typeof overridePower === "number" ? overridePower : tank.power;
+    tank.angle = angleDeg;
+    tank.power = powerPct;
+
+    const rad = (angleDeg * Math.PI) / 180;
+    const speed = 4.2 + (powerPct / 100) * 11.5;
+    const barrelLen = 22;
+    const startX = tank.x + Math.cos(rad) * barrelLen;
+    const startY = tank.y - Math.sin(rad) * barrelLen;
+
+    world.projectile = {
+      ownerId: tank.slotId,
+      x: startX,
+      y: startY,
+      vx: Math.cos(rad) * speed,
+      vy: -Math.sin(rad) * speed
+    };
+    world.animating = true;
+    SoundFX.fire();
+    commitAndSync(true);
+  }
+
+  function detonateAt(px, py, shooterId) {
+    const radius = 54;
+    const maxDmg = 46;
+    SoundFX.explosion();
+
+    for (let i = 0; i < 24; i++) {
+      const a = (Math.PI * 2 * i) / 24 + Math.random() * 0.25;
+      const spd = 1.5 + Math.random() * 4.5;
+      world.particles.push({
+        x: px,
+        y: py,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 1.5,
+        life: 24 + Math.floor(Math.random() * 14),
+        color: i % 2 === 0 ? "#fb923c" : "#facc15"
+      });
+    }
+
+    // Carve terrain crater
+    for (let x = Math.max(0, Math.floor(px - radius)); x <= Math.min(world.width - 1, Math.ceil(px + radius)); x++) {
+      const dx = x - px;
+      const maxDy = Math.sqrt(Math.max(0, radius * radius - dx * dx));
+      const carve = maxDy * 0.75;
+      world.terrain[x] = Math.min(world.height - 32, world.terrain[x] + carve);
+    }
+
+    // Apply damage to tanks
+    const shooter = world.tanks.find(t => t.slotId === shooterId);
+    world.tanks.forEach(t => {
+      if (!t.alive) return;
+      const gY = world.terrain[Math.max(0, Math.min(world.width - 1, Math.round(t.x)))] || (world.height * 0.6);
+      t.y = gY - 12;
+      const dist = Math.hypot(t.x - px, t.y - py);
+      if (dist <= radius + 14) {
+        const ratio = Math.max(0.2, 1 - dist / (radius + 14));
+        const dmg = Math.round(maxDmg * ratio);
+        t.hp = Math.max(0, t.hp - dmg);
+        const targetStat = app.matchStats[t.slotId];
+        if (targetStat) targetStat.hp = t.hp;
+
+        if (shooter && shooter.slotId !== t.slotId) {
+          const sStat = app.matchStats[shooter.slotId];
+          if (sStat) {
+            sStat.damageDealt += dmg;
+            sStat.score += dmg * 10;
+          }
+        }
+        if (t.hp <= 0) {
+          t.alive = false;
+          if (targetStat) targetStat.alive = false;
+          if (shooter && shooter.slotId !== t.slotId) {
+            const sStat = app.matchStats[shooter.slotId];
+            if (sStat) {
+              sStat.kills += 1;
+              sStat.score += 300;
+            }
+          }
+        }
+      }
+    });
+
+    world.projectile = null;
+    const alive = world.tanks.filter(t => t.alive);
+    if (alive.length <= 1) {
+      finishMatch(alive[0] || null);
+    } else {
+      advanceTurn();
+    }
+  }
+
+  function scheduleAiTurnIfNeeded() {
+    clearTimeout(world.aiTimer);
+    if (app.phase !== "battle") return;
+    const tank = getActiveTank();
+    if (!tank || !tank.alive || tank.kind !== "ai") return;
+
+    world.aiTimer = setTimeout(() => {
+      if (app.phase !== "battle" || world.animating) return;
+      const enemies = world.tanks.filter(t => t.alive && t.slotId !== tank.slotId);
+      if (!enemies.length) return;
+      const target = enemies[Math.floor(Math.random() * enemies.length)];
+      const dx = target.x - tank.x;
+      const aimAngle = dx >= 0 ? 48 : 132;
+      const distRatio = Math.min(1, Math.abs(dx) / (world.width * 0.8));
+      const jitter = (6 - (tank.aiLevel || 2)) * (Math.random() * 10 - 5);
+      const aimPower = Math.max(22, Math.min(95, Math.round(35 + distRatio * 52 + jitter)));
+      tank.angle = aimAngle;
+      tank.power = aimPower;
+      fireCurrentTank(aimAngle, aimPower);
+    }, 850);
+  }
+
+  function stepPhysics() {
+    if (app.phase === "battle" && !world.animating) {
+      const tank = getActiveTank();
+      if (tank && tank.alive && tank.kind === "human") {
+        let changed = false;
+        const moveDir = world.holdDir || (world.keys.has("ArrowLeft") || world.keys.has("KeyA") ? -1 : world.keys.has("ArrowRight") || world.keys.has("KeyD") ? 1 : 0);
+        const angleDir = world.holdAngle || (world.keys.has("ArrowUp") || world.keys.has("KeyW") ? 1 : world.keys.has("ArrowDown") || world.keys.has("KeyS") ? -1 : 0);
+        const powerDir = world.holdPower || (world.keys.has("KeyE") ? 1 : world.keys.has("KeyQ") ? -1 : 0);
+
+        if (moveDir !== 0 && tank.fuel > 0) {
+          const nx = Math.max(24, Math.min(world.width - 24, tank.x + moveDir * 2.2));
+          if (nx !== tank.x) {
+            tank.x = nx;
+            tank.fuel = Math.max(0, tank.fuel - 0.9);
+            const gY = world.terrain[Math.round(tank.x)] || (world.height * 0.6);
+            tank.y = gY - 12;
+            changed = true;
+          }
+        }
+        if (angleDir !== 0) {
+          tank.angle = Math.max(10, Math.min(170, tank.angle + angleDir * 1.4));
+          changed = true;
+        }
+        if (powerDir !== 0) {
+          tank.power = Math.max(15, Math.min(100, tank.power + powerDir * 1.5));
+          changed = true;
+        }
+        if (changed) updateHudReadouts();
+      }
+    }
+
+    if (world.projectile) {
+      const p = world.projectile;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx += app.wind * 0.0045;
+      p.vy += 0.22;
+
+      const ix = Math.round(p.x);
+      if (ix < 0 || ix >= world.width || p.y >= world.height) {
+        detonateAt(Math.max(0, Math.min(world.width - 1, ix)), Math.min(world.height - 10, p.y), p.ownerId);
+      } else {
+        const gY = world.terrain[ix];
+        if (p.y >= gY) {
+          detonateAt(ix, gY, p.ownerId);
+        } else {
+          for (const t of world.tanks) {
+            if (!t.alive) continue;
+            if (Math.hypot(t.x - p.x, t.y - p.y) < 16) {
+              detonateAt(p.x, p.y, p.ownerId);
+              break;
+            }
+          }
+        }
+      }
+    }
+
+    world.particles = world.particles
+      .map(pt => ({ ...pt, x: pt.x + pt.vx, y: pt.y + pt.vy, vy: pt.vy + 0.14, life: pt.life - 1 }))
+      .filter(pt => pt.life > 0);
+  }
+
+  function resizeCanvas() {
+    const rect = el.gameCanvas.getBoundingClientRect();
+    if (rect.width > 0 && rect.height > 0) {
+      el.gameCanvas.width = Math.round(rect.width);
+      el.gameCanvas.height = Math.round(rect.height);
+    }
+  }
+
+  function renderCanvas() {
+    const canvas = el.gameCanvas;
+    if (!canvas.width || !canvas.height) return;
+    const ctx = canvas.getContext("2d");
+    const mapCfg = MAPS[app.activeMapId] || MAPS[0];
+    const sx = canvas.width / world.width;
+    const sy = canvas.height / world.height;
+
+    const skyGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+    skyGrad.addColorStop(0, mapCfg.skyTop);
+    skyGrad.addColorStop(1, mapCfg.skyBot);
+    ctx.fillStyle = skyGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Terrain polygon
+    if (world.terrain.length > 0) {
+      const groundGrad = ctx.createLinearGradient(0, canvas.height * 0.4, 0, canvas.height);
+      groundGrad.addColorStop(0, mapCfg.groundTop);
+      groundGrad.addColorStop(1, mapCfg.groundBot);
+      ctx.beginPath();
+      ctx.moveTo(0, canvas.height);
+      for (let x = 0; x < world.width; x += 2) {
+        ctx.lineTo(x * sx, world.terrain[x] * sy);
+      }
+      ctx.lineTo(canvas.width, canvas.height);
+      ctx.closePath();
+      ctx.fillStyle = groundGrad;
+      ctx.fill();
+    }
+
+    // Tanks
+    const active = getActiveTank();
+    world.tanks.forEach(t => {
+      if (!t.alive) return;
+      const cx = t.x * sx;
+      const cy = t.y * sy;
+      const isTurn = active && active.slotId === t.slotId && app.phase === "battle";
+
+      if (isTurn) {
+        ctx.save();
+        ctx.strokeStyle = "#facc15";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 18 * Math.min(sx, sy), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Barrel
+      const rad = (t.angle * Math.PI) / 180;
+      ctx.save();
+      ctx.strokeStyle = t.color;
+      ctx.lineWidth = Math.max(3, 5 * Math.min(sx, sy));
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - 2 * sy);
+      ctx.lineTo(cx + Math.cos(rad) * 20 * sx, cy - 2 * sy - Math.sin(rad) * 20 * sy);
+      ctx.stroke();
+
+      // Hull
+      ctx.fillStyle = t.color;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 10 * Math.min(sx, sy), Math.PI, 0);
+      ctx.fillRect(cx - 12 * sx, cy, 24 * sx, 6 * sy);
+      ctx.fill();
+
+      // Name & HP
+      ctx.fillStyle = "#f8fafc";
+      ctx.font = "bold 11px sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText(`${t.name} (${Math.round(t.hp)})`, cx, cy - 22 * sy);
+      ctx.restore();
+    });
+
+    // Projectile
+    if (world.projectile) {
+      ctx.save();
+      ctx.fillStyle = "#fef08a";
+      ctx.beginPath();
+      ctx.arc(world.projectile.x * sx, world.projectile.y * sy, 5 * Math.min(sx, sy), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Particles
+    world.particles.forEach(pt => {
+      ctx.save();
+      ctx.fillStyle = pt.color;
+      ctx.globalAlpha = Math.max(0, pt.life / 35);
+      ctx.beginPath();
+      ctx.arc(pt.x * sx, pt.y * sy, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+  }
+
+  function updateHudReadouts() {
+    const mapCfg = MAPS[app.activeMapId] || MAPS[0];
+    el.hudRoomCode.textContent = app.roomCode || "---";
+    el.hudMapName.textContent = mapCfg.name;
+    const wVal = app.wind || 0;
+    el.hudWind.textContent = wVal === 0 ? "바람 0 (무풍)" : (wVal > 0 ? `바람 ▶ +${wVal}` : `바람 ◀ ${wVal}`);
+
+    const active = getActiveTank();
+    if (active) {
+      el.hudTurnText.textContent = `현재 턴: ${active.name} (${active.kind === "ai" ? "AI" : "사람"})`;
+      el.readoutAngle.textContent = `${Math.round(active.angle)}°`;
+      el.readoutFuel.textContent = `${Math.round(active.fuel)}`;
+      el.readoutPower.textContent = `${Math.round(active.power)}%`;
+      el.readoutPowerBar.style.width = `${Math.max(5, Math.min(100, active.power))}%`;
+      const canControl = app.phase === "battle" && !world.animating && active.kind === "human";
+      el.fireBtn.disabled = !canControl;
+      el.moveLeftBtn.disabled = !canControl;
+      el.moveRightBtn.disabled = !canControl;
+      el.angleUpBtn.disabled = !canControl;
+      el.angleDownBtn.disabled = !canControl;
+      el.powerDownBtn.disabled = !canControl;
+      el.powerUpBtn.disabled = !canControl;
+    }
+
+    el.playersStrip.innerHTML = "";
+    world.tanks.forEach(t => {
+      const chip = document.createElement("div");
+      chip.className = "p-chip" + (!t.alive ? " dead" : "") + (active && active.slotId === t.slotId ? " active-turn" : "");
+      chip.innerHTML = `
+        <span style="width:8px;height:8px;border-radius:50%;background:${t.color};display:inline-block;"></span>
+        <span>${t.name}</span>
+        <span class="hp-mini"><i style="width:${Math.max(0, t.hp)}%;background:${t.color};"></i></span>
+        <span>${Math.round(t.hp)}</span>
+      `;
+      el.playersStrip.appendChild(chip);
+    });
+  }
+
+  function renderAll() {
+    renderLobby();
+    updateHudReadouts();
+    renderCanvas();
   }
 
   function loop() {
-    if (!st.running) return;
-    const cur = st.players[st.turn];
-
-    if (st.phase === "aim" && cur && cur.kind === "human") {
-      if (st.keys["ArrowLeft"] || st.holdAct === "left") movePlayer(cur, -1);
-      if (st.keys["ArrowRight"] || st.holdAct === "right") movePlayer(cur, 1);
-      if (st.keys["ArrowUp"] || st.holdAct === "up") changeAngle(cur, 1);
-      if (st.keys["ArrowDown"] || st.holdAct === "down") changeAngle(cur, -1);
-    }
-
-    if (st.charging && st.phase === "aim") {
-      st.power += 1.5 * st.chargeDir;
-      if (st.power >= 100) { st.power = 100; st.chargeDir = -1; }
-      else if (st.power <= 5) { st.power = 5; st.chargeDir = 1; }
-      const v = Math.round(st.power);
-      document.getElementById("rng-power").value = v;
-      document.getElementById("hud-power").textContent = v + "%";
-      document.getElementById("bar-power").style.width = v + "%";
-    }
-
-    st.players.forEach(p => {
-      if (!p.alive) return;
-      if (p.y > H - 12) {
-        p.hp = 0;
-        p.alive = false;
-        Sound.boom(1.1);
-        addText(p.x, H - 55, "추락!", "#ef4444");
-        addSparks(p.x, H - 20, "#38bdf8", 25);
-        checkEnd();
-        return;
-      }
-      if (!solid(p.x, p.y + 1)) {
-        p.vy += G * 1.4;
-        p.y += p.vy;
-      } else {
-        p.vy = 0;
-        while (solid(p.x, p.y) && p.y > 10) p.y -= 1;
-      }
-
-      let ly = p.y - 14;
-      while (ly < p.y + 20 && !solid(p.x - 12, ly)) ly++;
-      let ry = p.y - 14;
-      while (ry < p.y + 20 && !solid(p.x + 12, ry)) ry++;
-      p.slope = Math.atan2(ry - ly, 24);
-    });
-
-    for (let i = st.shots.length - 1; i >= 0; i--) {
-      const b = st.shots[i];
-      b.trail.push({ x: b.x, y: b.y });
-      if (b.trail.length > 20) b.trail.shift();
-
-      b.vx += st.wind * 0.0045;
-      b.vy += G;
-
-      let hit = false;
-      for (let s = 0; s < 4; s++) {
-        b.x += b.vx / 4;
-        b.y += b.vy / 4;
-        if (b.x < -80 || b.x > W + 80 || b.y > H + 40) { hit = true; b.oob = true; break; }
-        if (solid(b.x, b.y)) { hit = true; break; }
-        for (const t of st.players) {
-          if (!t.alive || (t.id === b.owner && b.trail.length < 6)) continue;
-          if (Math.hypot(t.x - b.x, (t.y - 10) - b.y) < 18) { hit = true; break; }
-        }
-        if (hit) break;
-      }
-
-      if (hit) {
-        if (!b.oob) {
-          Sound.boom(b.rad / 55);
-          crater(b.x, b.y, b.rad);
-          addSparks(b.x, b.y, b.color, 30);
-          const shooter = st.players[b.owner];
-
-          st.players.forEach(t => {
-            if (!t.alive) return;
-            const d = Math.hypot(t.x - b.x, (t.y - 10) - b.y);
-            const rng = b.rad + 22;
-            if (d <= rng) {
-              const dmg = Math.round(b.dmg * Math.max(0.2, 1 - d / rng));
-              t.hp = Math.max(0, t.hp - dmg);
-              Sound.hit();
-              if (shooter && shooter.id !== t.id) {
-                shooter.dealt += dmg;
-                shooter.score += dmg;
-              }
-              addText(t.x, t.y - 32, `-${dmg}`, "#f87171");
-              if (t.hp <= 0) {
-                t.alive = false;
-                if (shooter && shooter.id !== t.id) {
-                  shooter.kills += 1;
-                  shooter.score += 300;
-                }
-                addText(t.x, t.y - 52, "격파!", "#fbbf24");
-                addSparks(t.x, t.y - 10, "#f59e0b", 40);
-              }
-            }
-          });
-          syncHUD();
-          emitSync();
-        }
-        st.shots.splice(i, 1);
-      }
-    }
-
-    if (st.phase === "firing" && st.shots.length === 0) {
-      st.phase = "wait";
-      setTimeout(() => {
-        if (!checkEnd() && st.running) nextTurn((st.turn + 1) % st.players.length);
-      }, 750);
-    }
-
-    for (let i = st.sparks.length - 1; i >= 0; i--) {
-      const sp = st.sparks[i];
-      sp.x += sp.vx;
-      sp.y += sp.vy;
-      sp.vy += 0.15;
-      sp.life -= 0.025;
-      if (sp.life <= 0) st.sparks.splice(i, 1);
-    }
-    for (let i = st.texts.length - 1; i >= 0; i--) {
-      const tx = st.texts[i];
-      tx.y -= 0.8;
-      tx.life -= 0.018;
-      if (tx.life <= 0) st.texts.splice(i, 1);
-    }
-
-    draw();
-    rafId = requestAnimationFrame(loop);
+    stepPhysics();
+    renderCanvas();
+    world.rafId = requestAnimationFrame(loop);
   }
 
-  function draw() {
-    const cw = canvas.width, ch = canvas.height;
-    ctx.clearRect(0, 0, cw, ch);
-
-    const pal = MAPS[st.mapKey] || MAPS.meadow_hills;
-    const g = ctx.createLinearGradient(0, 0, 0, ch);
-    g.addColorStop(0, pal.sky[0]);
-    g.addColorStop(0.62, pal.sky[1]);
-    g.addColorStop(1, pal.sky[2]);
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, cw, ch);
-
-    const scale = Math.min(cw / W, ch / H);
-    ctx.save();
-    ctx.translate((cw - W * scale) / 2, (ch - H * scale) / 2);
-    ctx.scale(scale, scale);
-
-    ctx.drawImage(tCanvas, 0, 0);
-
-    st.players.forEach((p, idx) => {
-      if (!p.alive) return;
-      const isCur = idx === st.turn && st.phase === "aim";
-
-      ctx.save();
-      ctx.translate(p.x, p.y);
-
-      if (isCur) {
-        ctx.beginPath();
-        ctx.arc(0, -10, 32, 0, Math.PI * 2);
-        ctx.strokeStyle = "rgba(251, 191, 36, 0.65)";
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 5]);
-        ctx.stroke();
-        ctx.setLineDash([]);
-
-        const rad = (p.angle * Math.PI) / 180;
-        ctx.beginPath();
-        ctx.moveTo(0, -12);
-        ctx.lineTo(Math.cos(rad) * 85, -12 - Math.sin(rad) * 85);
-        ctx.strokeStyle = "rgba(255, 255, 255, 0.72)";
-        ctx.lineWidth = 2;
-        ctx.stroke();
-      }
-
-      ctx.save();
-      ctx.rotate(p.slope);
-      ctx.fillStyle = "#1e293b";
-      ctx.beginPath();
-      ctx.roundRect(-17, -8, 34, 9, 4);
-      ctx.fill();
-      ctx.strokeStyle = "#94a3b8";
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.roundRect(-14, -17, 28, 10, 4);
-      ctx.fill();
-      ctx.beginPath();
-      ctx.arc(0, -17, 8, Math.PI, 0);
-      ctx.fill();
-      ctx.restore();
-
-      ctx.save();
-      ctx.translate(0, -15);
-      ctx.rotate(-(p.angle * Math.PI) / 180);
-      ctx.fillStyle = "#f8fafc";
-      ctx.fillRect(0, -2.5, 23, 5);
-      ctx.restore();
-
-      ctx.font = "bold 12px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#ffffff";
-      ctx.fillText(p.name, 0, -40);
-
-      const hpPct = p.hp / p.maxHp;
-      ctx.fillStyle = "rgba(0,0,0,0.6)";
-      ctx.fillRect(-20, -35, 40, 5);
-      ctx.fillStyle = hpPct > 0.5 ? "#10b981" : hpPct > 0.25 ? "#f59e0b" : "#ef4444";
-      ctx.fillRect(-20, -35, 40 * hpPct, 5);
-      ctx.restore();
-    });
-
-    st.shots.forEach(b => {
-      if (b.trail.length > 1) {
-        ctx.beginPath();
-        ctx.moveTo(b.trail[0].x, b.trail[0].y);
-        for (let i = 1; i < b.trail.length; i++) ctx.lineTo(b.trail[i].x, b.trail[i].y);
-        ctx.strokeStyle = b.color;
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.arc(b.x, b.y, 5, 0, Math.PI * 2);
-      ctx.fillStyle = "#ffffff";
-      ctx.fill();
-    });
-
-    st.sparks.forEach(sp => {
-      ctx.globalAlpha = Math.max(0, sp.life);
-      ctx.fillStyle = sp.col;
-      ctx.beginPath();
-      ctx.arc(sp.x, sp.y, 3.5, 0, Math.PI * 2);
-      ctx.fill();
-    });
-    ctx.globalAlpha = 1;
-
-    st.texts.forEach(tx => {
-      ctx.globalAlpha = Math.max(0, tx.life);
-      ctx.font = "bold 16px sans-serif";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#000000";
-      ctx.fillText(tx.txt, tx.x + 1, tx.y + 1);
-      ctx.fillStyle = tx.col;
-      ctx.fillText(tx.txt, tx.x, tx.y);
-    });
-    ctx.globalAlpha = 1;
-    ctx.restore();
-  }
-
-  return { setup, start, stop, applyRemoteSync, state: () => st, movePlayer, changeAngle, fire, useRepair };
-})();
-
-/**
- * ============================================================================
- * 4. 3자리 초대코드 동기화 로비 & 스코어보드 컨트롤러
- * ============================================================================
- */
-const myDevice = detectDeviceInfo();
-let myRole = "host"; // "host" | "guest"
-let myGuestSlot = -1;
-let myGuestReady = false;
-let roomCode = generateThreeCharCode();
-let lastMap = "random";
-let lastWind = "dynamic";
-
-const bc = ("BroadcastChannel" in window) ? new BroadcastChannel("air_fortress_3code_sync") : null;
-
-const slots = [
-  { kind: "human", role: "host",  name: "방장",   device: myDevice,    tank: "balanced", aiLv: 3, color: COLORS[0], ready: true  },
-  { kind: "ai",    role: "ai",    name: "AI 봇",  device: "🤖 내장 AI", tank: "mortar",   aiLv: 3, color: COLORS[1], ready: true  },
-  { kind: "empty", role: "local", name: "",       device: "",          tank: "heavy",    aiLv: 2, color: COLORS[2], ready: false },
-  { kind: "empty", role: "local", name: "",       device: "",          tank: "rapid",    aiLv: 3, color: COLORS[3], ready: false },
-  { kind: "empty", role: "local", name: "",       device: "",          tank: "balanced", aiLv: 4, color: COLORS[4], ready: false },
-  { kind: "empty", role: "local", name: "",       device: "",          tank: "mortar",   aiLv: 5, color: COLORS[5], ready: false }
-];
-
-function toast(msg) {
-  const area = document.getElementById("toast-area");
-  const el = document.createElement("div");
-  el.className = "toast-msg";
-  el.textContent = msg;
-  area.appendChild(el);
-  setTimeout(() => el.remove(), 2600);
-}
-
-function broadcastPacket(msg) {
-  if (!roomCode) return;
-  const packet = { ...msg, room: roomCode, ts: Date.now() };
-  try {
-    localStorage.setItem("af3_sync_" + roomCode, JSON.stringify(packet));
-  } catch (_) {}
-  if (bc) {
-    try { bc.postMessage(packet); } catch (_) {}
-  }
-}
-
-function updateLobbyStatus() {
-  document.getElementById("lbl-my-role").textContent = myRole === "guest" ? "참가자" : "방장/로컬";
-  const guests = slots.filter(s => s.kind !== "empty" && s.role === "guest");
-  const allReady = guests.every(g => g.ready);
-  const syncEl = document.getElementById("lbl-sync-state");
-  if (myRole === "guest") {
-    syncEl.textContent = myGuestReady ? "준비 완료 · 방장 시작 대기" : "준비 대기 중";
-  } else if (guests.length > 0) {
-    syncEl.textContent = allReady ? "참가자 전원 준비 완료" : "참가자 준비 대기 중";
-  } else {
-    syncEl.textContent = "로컬 / AI 대기 중";
-  }
-}
-
-function renderSlots() {
-  const activeCount = slots.filter(s => s.kind !== "empty").length;
-  document.getElementById("lbl-player-count").textContent = activeCount;
-  updateLobbyStatus();
-
-  const box = document.getElementById("list-slots");
-  box.innerHTML = slots.map((s, idx) => {
-    if (s.kind === "empty") {
-      return `
-        <div class="slot-item is-empty">
-          <div class="slot-row">
-            <span style="font-size:0.82rem; color:var(--muted);">빈 슬롯 #${idx + 1}</span>
-            <div style="display:flex; gap:6px;">
-              <button type="button" class="btn-sm btn-primary" onclick="setSlot(${idx}, 'human')">+ 사람</button>
-              <button type="button" class="btn-sm btn-accent" onclick="setSlot(${idx}, 'ai')">+ AI</button>
-            </div>
-          </div>
-        </div>
-      `;
-    }
-
-    let badge = "";
-    if (s.role === "host") badge = `<span class="tag-status st-host">👑 방장</span>`;
-    else if (s.role === "guest") {
-      badge = s.ready
-        ? `<span class="tag-status st-guest">✅ 준비 완료</span>`
-        : `<span class="tag-status st-wait">⏳ 준비 대기</span>`;
-    } else if (s.kind === "ai") badge = `<span class="tag-status st-ai">🤖 AI</span>`;
-    else {
-      badge = s.ready
-        ? `<span class="tag-status st-guest">✅ 준비 완료</span>`
-        : `<span class="tag-status st-local">🎮 로컬</span>`;
-    }
-
-    const readyBtn = s.kind === "human" && s.role !== "host"
-      ? `<button type="button" class="btn-sm ${s.ready ? "btn-success" : "btn-accent"}" style="min-height:32px; padding:4px 9px;" onclick="toggleSlotReady(${idx})">${s.ready ? "✅ 준비 취소" : "✋ 준비 완료"}</button>`
-      : "";
-
-    return `
-      <div class="slot-item">
-        <div class="slot-row">
-          <div style="display:flex; align-items:center; gap:6px; flex:1; min-width:140px;">
-            <span class="color-dot" style="background:${s.color};"></span>
-            <input type="text" value="${s.name}" maxlength="14" style="min-height:34px; padding:4px 8px; width:115px;"
-              onchange="editSlot(${idx}, 'name', this.value)">
-            ${badge}
-          </div>
-          <div style="display:flex; gap:6px; align-items:center;">
-            ${readyBtn}
-            ${idx > 0 ? `<button type="button" class="btn-sm btn-danger" style="min-height:32px; padding:4px 8px;" onclick="clearSlot(${idx})">제거</button>` : ""}
-          </div>
-        </div>
-        <div class="slot-row">
-          <span class="tag-device">${s.device}</span>
-          <div style="display:flex; gap:6px;">
-            <select style="min-height:34px; padding:4px 8px; font-size:0.78rem;" onchange="editSlot(${idx}, 'tank', this.value)">
-              <option value="balanced" ${s.tank === "balanced" ? "selected" : ""}>균형형</option>
-              <option value="mortar"   ${s.tank === "mortar"   ? "selected" : ""}>고각포</option>
-              <option value="heavy"    ${s.tank === "heavy"    ? "selected" : ""}>중장갑</option>
-              <option value="rapid"    ${s.tank === "rapid"    ? "selected" : ""}>속사형</option>
-            </select>
-            ${s.kind === "ai" ? `
-              <select style="min-height:34px; padding:4px 8px; font-size:0.78rem;" onchange="editSlot(${idx}, 'aiLv', Number(this.value))">
-                <option value="1" ${s.aiLv === 1 ? "selected" : ""}>Lv.1 입문</option>
-                <option value="2" ${s.aiLv === 2 ? "selected" : ""}>Lv.2 초급</option>
-                <option value="3" ${s.aiLv === 3 ? "selected" : ""}>Lv.3 베테랑</option>
-                <option value="4" ${s.aiLv === 4 ? "selected" : ""}>Lv.4 숙련</option>
-                <option value="5" ${s.aiLv === 5 ? "selected" : ""}>Lv.5 마스터</option>
-              </select>
-            ` : ""}
-          </div>
-        </div>
-      </div>
-    `;
-  }).join("");
-}
-
-window.setSlot = (idx, kind, profile = null) => {
-  Sound.unlock();
-  slots[idx] = {
-    kind,
-    role: profile ? "guest" : (kind === "ai" ? "ai" : "local"),
-    name: profile ? profile.name : (kind === "ai" ? `AI #${idx + 1}` : `플레이어 ${idx + 1}`),
-    device: profile ? profile.device : (kind === "ai" ? "🤖 내장 AI" : myDevice),
-    tank: "balanced",
-    aiLv: 3,
-    color: COLORS[idx],
-    ready: profile ? false : (kind === "ai" ? true : false)
-  };
-  renderSlots();
-};
-
-window.toggleSlotReady = (idx) => {
-  Sound.unlock();
-  const s = slots[idx];
-  if (!s || s.kind !== "human" || s.role === "host") return;
-  s.ready = !s.ready;
-  if (s.role === "guest" && idx === myGuestSlot) {
-    myGuestReady = s.ready;
-    document.getElementById("btn-toggle-ready").textContent = myGuestReady ? "✅ 준비 완료 (대기 중)" : "✋ 준비 완료";
-    document.getElementById("lbl-guest-ready-state").textContent = myGuestReady
-      ? "준비 완료 상태입니다! 방장이 게임을 시작할 때까지 대기하세요."
-      : "준비가 해제되었습니다. 준비 버튼을 눌러주세요.";
-    broadcastPacket({ type: "GUEST_READY", slot: myGuestSlot, ready: myGuestReady });
-  }
-  renderSlots();
-  Sound.turn();
-  toast(`${s.name}님 ${s.ready ? "준비 완료!" : "준비 취소"}`);
-};
-
-window.clearSlot = (idx) => {
-  Sound.unlock();
-  slots[idx].kind = "empty";
-  slots[idx].ready = false;
-  renderSlots();
-};
-
-window.editSlot = (idx, key, val) => {
-  slots[idx][key] = val;
-};
-
-function syncHUD() {
-  const st = Battle.state();
-  if (!st.players.length) return;
-  const p = st.players[st.turn];
-
-  document.getElementById("hud-dot").style.background = p.color;
-  document.getElementById("hud-name").textContent = p.name;
-  document.getElementById("hud-tank").textContent = `(${p.spec.name})`;
-  document.getElementById("hud-status").textContent = p.kind === "ai" ? `${AI_SPEC[p.aiLv].label} 조준` : "조준 중";
-  document.getElementById("hud-sec").textContent = Math.max(0, st.sec);
-  document.getElementById("hud-map").textContent = (MAPS[st.mapKey] || MAPS.meadow_hills).label;
-
-  const w = st.wind;
-  document.getElementById("hud-wind").textContent = w === 0 ? "무풍 (0)" : w > 0 ? `동풍 ▶ +${w}` : `◀ 서풍 ${w}`;
-
-  document.getElementById("hud-angle").textContent = `${Math.round(p.angle)}°`;
-  const fPct = Math.round((p.fuel / p.maxFuel) * 100);
-  document.getElementById("hud-fuel").textContent = `${fPct}%`;
-  document.getElementById("bar-fuel").style.width = `${fPct}%`;
-
-  const canAct = p.kind === "human" && st.phase === "aim";
-  document.getElementById("btn-fire-hold").disabled = !canAct;
-  document.getElementById("btn-fire-now").disabled = !canAct;
-
-  document.querySelectorAll(".wpn-btn[data-wpn]").forEach(btn => {
-    const k = btn.dataset.wpn;
-    btn.classList.toggle("selected", p.wpn === k);
-    if (k === "normal") {
-      btn.disabled = !canAct;
-    } else {
-      const cnt = p.ammo[k] || 0;
-      btn.querySelector(".cnt").textContent = cnt;
-      btn.disabled = !canAct || cnt <= 0;
-    }
+  // Event Bindings
+  el.soundToggleBtn.addEventListener("click", () => {
+    const on = SoundFX.toggle();
+    el.soundToggleBtn.textContent = on ? "🔊 효과음 ON" : "🔇 효과음 OFF";
+  });
+  el.backLobbyBtn.addEventListener("click", () => {
+    app.phase = "lobby";
+    enterLobbyUI();
+    commitAndSync(true);
+  });
+  el.createRoomBtn.addEventListener("click", createNewRoom);
+  el.copyCodeBtn.addEventListener("click", () => {
+    if (!app.roomCode) return;
+    navigator.clipboard?.writeText(app.roomCode).catch(() => {});
+    showToast(`초대코드 [${app.roomCode}] 복사됨`);
+  });
+  el.joinRoomBtn.addEventListener("click", joinRoomByCode);
+  el.joinCodeInput.addEventListener("input", () => {
+    el.joinCodeInput.value = normalizeCode(el.joinCodeInput.value);
+  });
+  el.myReadyToggleBtn.addEventListener("click", toggleMyReady);
+  el.addHumanBtn.addEventListener("click", () => addParticipant("human"));
+  el.addAiBtn.addEventListener("click", () => addParticipant("ai"));
+  el.mapSelect.addEventListener("change", () => {
+    app.selectedMapId = el.mapSelect.value;
+    commitAndSync(true);
+  });
+  el.windModeSelect.addEventListener("change", () => {
+    app.windMode = el.windModeSelect.value;
+    commitAndSync(true);
+  });
+  el.startGameBtn.addEventListener("click", () => {
+    if (!canStartGame()) return;
+    SoundFX.click();
+    initMatch();
   });
 
-  const repBtn = document.getElementById("btn-use-repair");
-  repBtn.querySelector(".cnt").textContent = p.repair;
-  repBtn.disabled = !canAct || p.repair <= 0;
-
-  document.getElementById("hud-chip-list").innerHTML = st.players.map((pl, idx) => `
-    <div class="hud-chip ${idx === st.turn ? "active" : ""} ${!pl.alive ? "dead" : ""}">
-      <span class="color-dot" style="width:8px; height:8px; background:${pl.color};"></span>
-      <span>${pl.name}</span>
-      <b style="color:${pl.alive ? "#34d399" : "#ef4444"};">${pl.alive ? pl.hp : "OUT"}</b>
-    </div>
-  `).join("");
-}
-
-function showResultModal(winner, players) {
-  const myName = myRole === "guest"
-    ? (slots[myGuestSlot]?.name || "")
-    : (slots[0]?.name || "방장");
-
-  const verdictEl = document.getElementById("res-verdict");
-  const isHumanMatch = players.some(p => p.kind === "human" && p.name === myName);
-  const wonByMe = winner && (winner.name === myName || (myRole !== "guest" && winner.id === 0));
-
-  if (winner) {
-    if (isHumanMatch && !wonByMe) {
-      verdictEl.className = "verdict-banner verdict-lose";
-      verdictEl.textContent = `💥 패배! (${winner.name} 승리)`;
-    } else {
-      verdictEl.className = "verdict-banner verdict-win";
-      verdictEl.textContent = `🏆 ${winner.name} 승리!`;
-    }
-    document.getElementById("res-sub").textContent = `${winner.device} · ${winner.spec.name} · 최종 스코어 ${winner.score}점`;
-  } else {
-    verdictEl.className = "verdict-banner verdict-lose";
-    verdictEl.textContent = "무승부";
-    document.getElementById("res-sub").textContent = "모든 탱크가 파괴되었습니다.";
+  // Touch & Button hold bindings
+  function bindHold(btn, prop, val) {
+    const start = (e) => { e.preventDefault(); world[prop] = val; };
+    const stop = () => { world[prop] = 0; };
+    btn.addEventListener("mousedown", start);
+    btn.addEventListener("touchstart", start, { passive: false });
+    ["mouseup", "mouseleave", "touchend", "touchcancel"].forEach(ev => btn.addEventListener(ev, stop));
   }
+  bindHold(el.moveLeftBtn, "holdDir", -1);
+  bindHold(el.moveRightBtn, "holdDir", 1);
+  bindHold(el.angleUpBtn, "holdAngle", 1);
+  bindHold(el.angleDownBtn, "holdAngle", -1);
+  bindHold(el.powerUpBtn, "holdPower", 1);
+  bindHold(el.powerDownBtn, "holdPower", -1);
 
-  const ranked = [...players].sort((a, b) => (b.alive - a.alive) || (b.score - a.score) || (b.dealt - a.dealt));
-  document.getElementById("res-tbody").innerHTML = ranked.map((p, i) => {
-    const isWin = winner && p.id === winner.id;
-    return `
-      <tr>
-        <td><b>#${i + 1}</b></td>
-        <td><span class="color-dot" style="width:8px;height:8px;background:${p.color};margin-right:4px;"></span><b>${p.name}</b></td>
-        <td style="color:${isWin ? "#34d399" : "#f87171"}; font-weight:700;">${isWin ? "승리" : "패배"}</td>
-        <td style="color:#fbbf24; font-weight:700;">${p.score}</td>
-        <td>${p.dealt}</td>
-        <td>${p.alive ? p.hp : 0}</td>
-        <td>${p.kills}</td>
-      </tr>
-    `;
-  }).join("");
-
-  document.getElementById("modal-result").classList.remove("hidden");
-}
-
-function startBattleNow(isRematch = false) {
-  Sound.unlock();
-  if (!isRematch && myRole === "guest") {
-    return toast("참가자 모드입니다. [준비 완료]를 누른 뒤 방장이 게임을 시작합니다.");
-  }
-  const activeHumans = slots.filter(s => s.kind === "human" && s.role !== "host");
-  if (!isRematch && activeHumans.some(g => !g.ready)) {
-    return toast("아직 준비 완료하지 않은 참가자가 있습니다.");
-  }
-  if (slots.filter(s => s.kind !== "empty").length < 2) {
-    return toast("최소 2명 이상의 플레이어 또는 AI가 필요합니다.");
-  }
-
-  lastMap = document.getElementById("sel-map").value;
-  lastWind = document.getElementById("sel-wind").value;
-  document.getElementById("screen-lobby").classList.add("hidden");
-  document.getElementById("modal-result").classList.add("hidden");
-  document.getElementById("screen-game").classList.remove("hidden");
-  Battle.start(slots, lastMap, lastWind);
-  broadcastPacket({ type: "START_GAME", slots, mapChoice: lastMap, windMode: lastWind });
-}
-
-function joinByThreeCharCode() {
-  Sound.unlock();
-  const code = document.getElementById("inp-join-code").value.trim().toUpperCase();
-  if (!/^[A-Z0-9]{3}$/.test(code)) {
-    return toast("3자리 영문/숫자 초대코드를 입력해 주세요. (예: A7K)");
-  }
-  roomCode = code;
-  document.getElementById("lbl-host-code").textContent = roomCode;
-  myRole = "guest";
-  myGuestReady = false;
-
-  const nick = document.getElementById("inp-guest-nick").value.trim() || `${myDevice.replace(/^[^\w가-힣]+/, "")} 참가자`;
-  const emptyIdx = slots.findIndex((s, i) => i > 0 && s.kind === "empty");
-  const targetIdx = emptyIdx !== -1 ? emptyIdx : 1;
-  myGuestSlot = targetIdx;
-
-  setSlot(targetIdx, "human", { name: nick, device: myDevice });
-  slots[targetIdx].ready = false;
-  renderSlots();
-
-  document.getElementById("guest-ready-panel").classList.remove("hidden");
-  document.getElementById("lbl-guest-ready-state").textContent = `[${roomCode}] 코드 입장 완료 — 준비 버튼을 눌러주세요.`;
-  document.getElementById("btn-toggle-ready").textContent = "✋ 준비 완료";
-
-  broadcastPacket({ type: "GUEST_JOIN", slot: targetIdx, name: nick, device: myDevice, ready: false });
-  Sound.join();
-  toast(`🎉 [${roomCode}] 방에 입장했습니다! 준비 완료를 눌러주세요.`);
-}
-
-function onSyncPacket(msg) {
-  if (!msg || !roomCode || msg.room !== roomCode) return;
-  if (msg.type === "GUEST_JOIN" && myRole === "host") {
-    slots[msg.slot] = {
-      kind: "human", role: "guest", name: msg.name, device: msg.device,
-      tank: "balanced", aiLv: 3, color: COLORS[msg.slot], ready: !!msg.ready
-    };
-    renderSlots();
-    Sound.join();
-    toast(`📥 ${msg.name}님이 [${roomCode}] 방에 참가했습니다.`);
-  } else if (msg.type === "GUEST_READY" && myRole === "host") {
-    if (slots[msg.slot]) {
-      slots[msg.slot].ready = !!msg.ready;
-      renderSlots();
-      toast(`${slots[msg.slot].name}님 ${msg.ready ? "준비 완료!" : "준비 해제"}`);
-    }
-  } else if (msg.type === "START_GAME" && myRole === "guest") {
-    document.getElementById("screen-lobby").classList.add("hidden");
-    document.getElementById("modal-result").classList.add("hidden");
-    document.getElementById("screen-game").classList.remove("hidden");
-    Battle.start(msg.slots, msg.mapChoice, msg.windMode);
-  } else if (msg.type === "BATTLE_STATE" && myRole === "guest") {
-    Battle.applyRemoteSync(msg.snap);
-  }
-}
-
-if (bc) {
-  bc.onmessage = ev => onSyncPacket(ev.data);
-}
-window.addEventListener("storage", ev => {
-  if (ev.key && roomCode && ev.key === "af3_sync_" + roomCode && ev.newValue) {
-    try {
-      onSyncPacket(JSON.parse(ev.newValue));
-    } catch (_) {}
-  }
-});
-
-/* 초기화 및 터치/클릭/키보드 이벤트 바인딩 */
-window.addEventListener("DOMContentLoaded", () => {
-  document.getElementById("lbl-my-device").textContent = myDevice;
-  document.getElementById("lbl-host-code").textContent = roomCode;
-  document.getElementById("inp-guest-nick").value = `${myDevice.replace(/^[^\w가-힣]+/, "")} 플레이어`;
-
-  Battle.setup(document.getElementById("game-canvas"), {
-    onSyncState: (snap) => {
-      if (myRole === "host") broadcastPacket({ type: "BATTLE_STATE", snap });
-    },
-    onEnd: (winner, players) => showResultModal(winner, players)
+  el.fireBtn.addEventListener("click", () => fireCurrentTank());
+  el.rematchBtn.addEventListener("click", () => {
+    el.endModal.classList.remove("open");
+    initMatch();
   });
-  renderSlots();
-
-  document.getElementById("btn-sound").addEventListener("click", (e) => {
-    e.currentTarget.textContent = Sound.toggle() ? "🔊 효과음 ON" : "🔇 효과음 OFF";
+  el.returnLobbyModalBtn.addEventListener("click", () => {
+    app.phase = "lobby";
+    enterLobbyUI();
+    commitAndSync(true);
   });
 
-  document.getElementById("btn-gen-code").addEventListener("click", () => {
-    Sound.unlock();
-    myRole = "host";
-    roomCode = generateThreeCharCode();
-    document.getElementById("lbl-host-code").textContent = roomCode;
-    renderSlots();
-    Sound.join();
-    toast(`새 3자리 초대코드 [${roomCode}]가 생성되었습니다.`);
-  });
-
-  document.getElementById("btn-copy-code").addEventListener("click", () => {
-    Sound.unlock();
-    const tmp = document.createElement("input");
-    tmp.value = roomCode;
-    document.body.appendChild(tmp);
-    tmp.select();
-    try { document.execCommand("copy"); } catch (_) {}
-    document.body.removeChild(tmp);
-    toast(`초대코드 [${roomCode}] 복사 완료!`);
-  });
-
-  document.getElementById("btn-join-room").addEventListener("click", joinByThreeCharCode);
-  document.getElementById("inp-join-code").addEventListener("keydown", (e) => {
-    if (e.key === "Enter") joinByThreeCharCode();
-  });
-
-  document.getElementById("btn-toggle-ready").addEventListener("click", () => {
-    Sound.unlock();
-    if (myRole !== "guest" || myGuestSlot < 0) return;
-    myGuestReady = !myGuestReady;
-    slots[myGuestSlot].ready = myGuestReady;
-    document.getElementById("btn-toggle-ready").textContent = myGuestReady ? "✅ 준비 완료 (대기 중)" : "✋ 준비 완료";
-    document.getElementById("lbl-guest-ready-state").textContent = myGuestReady
-      ? "준비 완료 상태입니다! 방장이 게임을 시작할 때까지 대기하세요."
-      : "준비가 해제되었습니다. 준비 버튼을 눌러주세요.";
-    renderSlots();
-    broadcastPacket({ type: "GUEST_READY", slot: myGuestSlot, ready: myGuestReady });
-    Sound.turn();
-    toast(myGuestReady ? "준비 완료! 방장 시작 대기 중..." : "준비가 해제되었습니다.");
-  });
-
-  document.getElementById("btn-add-human").addEventListener("click", () => {
-    const idx = slots.findIndex(s => s.kind === "empty");
-    if (idx === -1) return toast("최대 6인까지 참여 가능합니다.");
-    setSlot(idx, "human");
-  });
-
-  document.getElementById("btn-add-bot").addEventListener("click", () => {
-    const idx = slots.findIndex(s => s.kind === "empty");
-    if (idx === -1) return toast("최대 6인까지 참여 가능합니다.");
-    setSlot(idx, "ai");
-  });
-
-  document.getElementById("btn-start-game").addEventListener("click", () => startBattleNow(false));
-
-  document.getElementById("btn-leave-battle").addEventListener("click", () => {
-    Battle.stop();
-    document.getElementById("screen-game").classList.add("hidden");
-    document.getElementById("screen-lobby").classList.remove("hidden");
-  });
-
-  document.getElementById("btn-rematch").addEventListener("click", () => startBattleNow(true));
-
-  document.getElementById("btn-to-lobby").addEventListener("click", () => {
-    document.getElementById("modal-result").classList.add("hidden");
-    document.getElementById("screen-game").classList.add("hidden");
-    document.getElementById("screen-lobby").classList.remove("hidden");
-  });
-
-  const st = Battle.state();
-  function bindHold(id, act) {
-    const el = document.getElementById(id);
-    const down = (e) => {
+  window.addEventListener("keydown", (e) => {
+    if (["INPUT", "SELECT", "TEXTAREA"].includes(document.activeElement?.tagName)) return;
+    world.keys.add(e.code);
+    if (e.code === "Space" && app.phase === "battle") {
       e.preventDefault();
-      Sound.unlock();
-      st.holdAct = act;
-      el.classList.add("is-held");
-    };
-    const up = () => {
-      if (st.holdAct === act) st.holdAct = null;
-      el.classList.remove("is-held");
-    };
-    el.addEventListener("pointerdown", down);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", up);
-  }
-  bindHold("pad-left", "left");
-  bindHold("pad-right", "right");
-  bindHold("pad-up", "up");
-  bindHold("pad-down", "down");
-
-  const rng = document.getElementById("rng-power");
-  rng.addEventListener("input", () => {
-    const v = Number(rng.value);
-    st.power = v;
-    document.getElementById("hud-power").textContent = v + "%";
-    document.getElementById("bar-power").style.width = v + "%";
-  });
-
-  const holdFire = document.getElementById("btn-fire-hold");
-  holdFire.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    Sound.unlock();
-    const p = st.players[st.turn];
-    if (st.phase !== "aim" || !p || p.kind !== "human") return;
-    st.charging = true;
-    st.power = 10;
-    st.chargeDir = 1;
-  });
-
-  const endCharge = () => {
-    if (!st.charging) return;
-    const p = st.players[st.turn];
-    if (p && p.kind === "human") Battle.fire(p, st.power);
-    st.charging = false;
-  };
-  window.addEventListener("pointerup", endCharge);
-  window.addEventListener("pointercancel", endCharge);
-
-  document.getElementById("btn-fire-now").addEventListener("click", () => {
-    Sound.unlock();
-    const p = st.players[st.turn];
-    if (st.phase !== "aim" || !p || p.kind !== "human") return;
-    Battle.fire(p, Number(rng.value) || 50);
-  });
-
-  document.querySelectorAll(".wpn-btn[data-wpn]").forEach(btn => {
-    btn.addEventListener("click", () => {
-      Sound.unlock();
-      const p = st.players[st.turn];
-      if (!p || p.kind !== "human" || st.phase !== "aim") return;
-      const k = btn.dataset.wpn;
-      if (k !== "normal" && (p.ammo[k] || 0) <= 0) return toast("잔여 탄약이 없습니다.");
-      p.wpn = k;
-      syncHUD();
-    });
-  });
-
-  document.getElementById("btn-use-repair").addEventListener("click", () => {
-    Sound.unlock();
-    const p = st.players[st.turn];
-    if (p && p.kind === "human") Battle.useRepair(p);
-  });
-
-  window.addEventListener("keydown", e => {
-    if (!st.running) return;
-    Sound.unlock();
-    st.keys[e.code] = true;
-    const p = st.players[st.turn];
-    if (st.phase === "aim" && p && p.kind === "human") {
-      if (e.code === "Digit1") { p.wpn = "normal"; syncHUD(); }
-      else if (e.code === "Digit2" && p.ammo.triple > 0) { p.wpn = "triple"; syncHUD(); }
-      else if (e.code === "Digit3" && p.ammo.heavy > 0) { p.wpn = "heavy"; syncHUD(); }
-      else if (e.code === "KeyR") { Battle.useRepair(p); }
-      else if (e.code === "Space" && !st.charging) {
-        st.charging = true;
-        st.power = 10;
-        st.chargeDir = 1;
-      }
+      fireCurrentTank();
     }
   });
+  window.addEventListener("keyup", (e) => world.keys.delete(e.code));
+  window.addEventListener("resize", resizeCanvas);
 
-  window.addEventListener("keyup", e => {
-    st.keys[e.code] = false;
-    if (e.code === "Space" && st.charging) {
-      const p = st.players[st.turn];
-      if (p && p.kind === "human") Battle.fire(p, st.power);
-      st.charging = false;
-    }
-  });
-});
+  // Boot
+  initMapOptions();
+  createNewRoom();
+  loop();
+})();
 </script>
 </body>
 </html>
