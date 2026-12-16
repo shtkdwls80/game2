@@ -6,7 +6,7 @@
 <title>에어포트리스 오프라인 (AirFortress Offline)</title>
 <style>
   /* ==========================================================================
-     1. 오프라인 자립형 테마 & 반응형 터치/PC 스타일시트
+     1. 오프라인 자립형 테마 & 반응형 모바일/PC 스타일시트
      ========================================================================== */
   :root {
     --bg-dark: #070d19;
@@ -90,7 +90,7 @@
   }
 
   /* ==========================================================================
-     2. 로비 화면 (스크롤 자유 보장, 3자리 초대코드 동기화 + 10종 맵 + 6인/5단계 AI)
+     2. 로비 화면 (3자리 초대코드 + 준비 완료 토글 + 10종 맵 + 6인/5단계 AI)
      ========================================================================== */
   #screen-lobby {
     width: 100%;
@@ -560,7 +560,7 @@
 <div id="toast-area"></div>
 
 <!-- ==========================================================================
-     1. 로비 화면 (3자리 초대코드 + 준비/시작 동기화 + 10종 맵 + 6인/5단계 AI)
+     1. 로비 화면 (3자리 초대코드 + 준비 완료 토글 + 10종 맵 + 6인/5단계 AI)
      ========================================================================== -->
 <div id="screen-lobby">
   <div class="lobby-wrap">
@@ -617,7 +617,7 @@
           <button type="button" id="btn-toggle-ready" class="btn-accent">✋ 준비 완료</button>
         </div>
         <p style="font-size:0.75rem; color:var(--muted); line-height:1.4;">
-          동일 브라우저/탭 세션은 실시간 동기화되며, 별도 오프라인 기기 간에는 <b>1기기 교대(최대 6인)</b> 또는 <b>1~5단계 AI</b>로 바로 플레이할 수 있습니다.
+          동일 브라우저/탭 세션은 실시간 동기화되며, 한 기기에서는 <b>1기기 교대(최대 6인)</b> 또는 <b>1~5단계 AI</b>로 바로 플레이할 수 있습니다.
         </p>
       </div>
     </div>
@@ -791,7 +791,7 @@
 <script>
 /**
  * ============================================================================
- * 1. 기기/OS 자동 감지 유틸리티
+ * 1. 기기/OS 자동 감지 및 3자리 초대코드 생성기
  * ============================================================================
  */
 function detectDeviceInfo() {
@@ -820,7 +820,7 @@ function generateThreeCharCode() {
 
 /**
  * ============================================================================
- * 2. Web Audio API 합성 효과음 엔진 (사용자 제스처 후 안전 잠금 해제 & 음소거 지원)
+ * 2. Web Audio API 합성 효과음 엔진 (오프라인 자립형)
  * ============================================================================
  */
 const Sound = (() => {
@@ -842,44 +842,48 @@ const Sound = (() => {
   function tone(freq, type, dur, vol = 0.2, endFreq = null) {
     const c = ensure();
     if (!c) return;
-    const osc = c.createOscillator();
-    const g = c.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, c.currentTime);
-    if (endFreq) {
-      osc.frequency.exponentialRampToValueAtTime(endFreq, c.currentTime + dur);
-    }
-    g.gain.setValueAtTime(vol, c.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
-    osc.connect(g);
-    g.connect(c.destination);
-    osc.start();
-    osc.stop(c.currentTime + dur);
+    try {
+      const osc = c.createOscillator();
+      const g = c.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, c.currentTime);
+      if (endFreq) {
+        osc.frequency.exponentialRampToValueAtTime(endFreq, c.currentTime + dur);
+      }
+      g.gain.setValueAtTime(vol, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+      osc.connect(g);
+      g.connect(c.destination);
+      osc.start();
+      osc.stop(c.currentTime + dur);
+    } catch (_) {}
   }
 
   function boom(scale = 1) {
     const c = ensure();
     if (!c) return;
-    const dur = Math.max(0.18, 0.35 * scale);
-    const len = Math.floor(c.sampleRate * dur);
-    const buf = c.createBuffer(1, len, c.sampleRate);
-    const ch = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) {
-      ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.3));
-    }
-    const src = c.createBufferSource();
-    src.buffer = buf;
-    const flt = c.createBiquadFilter();
-    flt.type = "lowpass";
-    flt.frequency.setValueAtTime(420, c.currentTime);
-    flt.frequency.exponentialRampToValueAtTime(55, c.currentTime + dur);
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.36, c.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.01, c.currentTime + dur);
-    src.connect(flt);
-    flt.connect(g);
-    g.connect(c.destination);
-    src.start();
+    try {
+      const dur = Math.max(0.18, 0.35 * scale);
+      const len = Math.floor(c.sampleRate * dur);
+      const buf = c.createBuffer(1, len, c.sampleRate);
+      const ch = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        ch[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.3));
+      }
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      const flt = c.createBiquadFilter();
+      flt.type = "lowpass";
+      flt.frequency.setValueAtTime(420, c.currentTime);
+      flt.frequency.exponentialRampToValueAtTime(55, c.currentTime + dur);
+      const g = c.createGain();
+      g.gain.setValueAtTime(0.36, c.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.01, c.currentTime + dur);
+      src.connect(flt);
+      flt.connect(g);
+      g.connect(c.destination);
+      src.start();
+    } catch (_) {}
   }
 
   return {
@@ -939,11 +943,11 @@ const WEAPONS = {
 };
 
 const AI_SPEC = {
-  1: { label: "AI Lv.1 입문",   angErr: 15,  pwrErr: 17,  delay: 460, items: false },
-  2: { label: "AI Lv.2 초급",   angErr: 9,   pwrErr: 11,  delay: 520, items: false },
-  3: { label: "AI Lv.3 베테랑", angErr: 4,   pwrErr: 5,   delay: 580, items: true  },
-  4: { label: "AI Lv.4 숙련",   angErr: 1.6, pwrErr: 2.2, delay: 640, items: true  },
-  5: { label: "AI Lv.5 마스터", angErr: 0.3, pwrErr: 0.4, delay: 700, items: true  }
+  1: { label: "AI Lv.1 입문",   angErr: 15,  pwrErr: 17,  delay: 450, items: false },
+  2: { label: "AI Lv.2 초급",   angErr: 9,   pwrErr: 11,  delay: 500, items: false },
+  3: { label: "AI Lv.3 베테랑", angErr: 4,   pwrErr: 5,   delay: 560, items: true  },
+  4: { label: "AI Lv.4 숙련",   angErr: 1.6, pwrErr: 2.2, delay: 620, items: true  },
+  5: { label: "AI Lv.5 마스터", angErr: 0.3, pwrErr: 0.4, delay: 680, items: true  }
 };
 
 const COLORS = ["#38bdf8", "#f43f5e", "#10b981", "#f59e0b", "#a855f7", "#ec4899"];
@@ -1715,7 +1719,15 @@ function renderSlots() {
         ? `<span class="tag-status st-guest">✅ 준비 완료</span>`
         : `<span class="tag-status st-wait">⏳ 준비 대기</span>`;
     } else if (s.kind === "ai") badge = `<span class="tag-status st-ai">🤖 AI</span>`;
-    else badge = `<span class="tag-status st-local">🎮 로컬</span>`;
+    else {
+      badge = s.ready
+        ? `<span class="tag-status st-guest">✅ 준비 완료</span>`
+        : `<span class="tag-status st-local">🎮 로컬</span>`;
+    }
+
+    const readyBtn = s.kind === "human" && s.role !== "host"
+      ? `<button type="button" class="btn-sm ${s.ready ? "btn-success" : "btn-accent"}" style="min-height:32px; padding:4px 9px;" onclick="toggleSlotReady(${idx})">${s.ready ? "✅ 준비 취소" : "✋ 준비 완료"}</button>`
+      : "";
 
     return `
       <div class="slot-item">
@@ -1726,7 +1738,10 @@ function renderSlots() {
               onchange="editSlot(${idx}, 'name', this.value)">
             ${badge}
           </div>
-          ${idx > 0 ? `<button type="button" class="btn-sm btn-danger" style="min-height:32px; padding:4px 8px;" onclick="clearSlot(${idx})">제거</button>` : ""}
+          <div style="display:flex; gap:6px; align-items:center;">
+            ${readyBtn}
+            ${idx > 0 ? `<button type="button" class="btn-sm btn-danger" style="min-height:32px; padding:4px 8px;" onclick="clearSlot(${idx})">제거</button>` : ""}
+          </div>
         </div>
         <div class="slot-row">
           <span class="tag-device">${s.device}</span>
@@ -1763,9 +1778,27 @@ window.setSlot = (idx, kind, profile = null) => {
     tank: "balanced",
     aiLv: 3,
     color: COLORS[idx],
-    ready: profile ? false : true
+    ready: profile ? false : (kind === "ai" ? true : false)
   };
   renderSlots();
+};
+
+window.toggleSlotReady = (idx) => {
+  Sound.unlock();
+  const s = slots[idx];
+  if (!s || s.kind !== "human" || s.role === "host") return;
+  s.ready = !s.ready;
+  if (s.role === "guest" && idx === myGuestSlot) {
+    myGuestReady = s.ready;
+    document.getElementById("btn-toggle-ready").textContent = myGuestReady ? "✅ 준비 완료 (대기 중)" : "✋ 준비 완료";
+    document.getElementById("lbl-guest-ready-state").textContent = myGuestReady
+      ? "준비 완료 상태입니다! 방장이 게임을 시작할 때까지 대기하세요."
+      : "준비가 해제되었습니다. 준비 버튼을 눌러주세요.";
+    broadcastPacket({ type: "GUEST_READY", slot: myGuestSlot, ready: myGuestReady });
+  }
+  renderSlots();
+  Sound.turn();
+  toast(`${s.name}님 ${s.ready ? "준비 완료!" : "준비 취소"}`);
 };
 
 window.clearSlot = (idx) => {
@@ -1876,8 +1909,8 @@ function startBattleNow(isRematch = false) {
   if (!isRematch && myRole === "guest") {
     return toast("참가자 모드입니다. [준비 완료]를 누른 뒤 방장이 게임을 시작합니다.");
   }
-  const guests = slots.filter(s => s.kind !== "empty" && s.role === "guest");
-  if (!isRematch && guests.some(g => !g.ready)) {
+  const activeHumans = slots.filter(s => s.kind === "human" && s.role !== "host");
+  if (!isRematch && activeHumans.some(g => !g.ready)) {
     return toast("아직 준비 완료하지 않은 참가자가 있습니다.");
   }
   if (slots.filter(s => s.kind !== "empty").length < 2) {
@@ -1993,7 +2026,7 @@ window.addEventListener("DOMContentLoaded", () => {
     tmp.value = roomCode;
     document.body.appendChild(tmp);
     tmp.select();
-    document.execCommand("copy");
+    try { document.execCommand("copy"); } catch (_) {}
     document.body.removeChild(tmp);
     toast(`초대코드 [${roomCode}] 복사 완료!`);
   });
