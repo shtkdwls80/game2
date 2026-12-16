@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>에어포트리스 P2P v6 (자동 시그널링 + 수동 Offer/Answer 연결)</title>
+<title>에어포트리스 P2P (3자리 초대코드 · 호스트 중심 DataChannel)</title>
 <style>
   :root {
     --bg: #070d19;
@@ -511,29 +511,6 @@
     transition: opacity 0.2s ease;
   }
   .toast.show { opacity: 1; }
-  .manual-p2p-box {
-    margin-top: 12px;
-    padding-top: 12px;
-    border-top: 1px dashed rgba(148, 163, 184, 0.25);
-  }
-  .manual-textarea {
-    width: 100%;
-    min-height: 68px;
-    max-height: 120px;
-    resize: vertical;
-    background: rgba(2, 6, 23, 0.82);
-    color: #e2e8f0;
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 8px 10px;
-    font-size: 11px;
-    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    outline: none;
-    margin-top: 6px;
-  }
-  .manual-textarea:focus {
-    border-color: var(--accent);
-  }
 </style>
 </head>
 <body>
@@ -568,23 +545,6 @@
         <p class="hint">
           GitHub Pages(예: https://shtkdwls80.github.io/game2)에 올려 두고, 방장이 만든 3자리 초대코드를 공유해 참가자들이 호스트 중심 P2P(WebRTC DataChannel)로 접속할 수 있습니다.
         </p>
-
-        <div class="manual-p2p-box">
-          <div class="card-title" style="font-size:13px;margin-bottom:6px;">
-            <span>수동 Offer / Answer 코드 연결 (외부 중계 차단 시)</span>
-          </div>
-          <div class="hint" style="margin-bottom:8px;">
-            1) 방장: <b>Offer 코드 생성</b> 후 복사해 전달 → 2) 참가자: 붙여넣고 <b>Answer 코드 생성</b> 후 복사해 전달 → 3) 방장: 붙여넣고 <b>연결 완료</b>
-          </div>
-          <div class="row">
-            <button id="manualCreateOfferBtn" class="small primary">1. Offer 코드 생성</button>
-            <button id="manualCreateAnswerBtn" class="small warn">2. Answer 코드 생성</button>
-            <button id="manualApplyAnswerBtn" class="small success">3. Answer 적용(연결 완료)</button>
-            <button id="manualCopyCodeBtn" class="small">코드 복사</button>
-          </div>
-          <textarea id="manualSdpBox" class="manual-textarea" placeholder="여기에 생성된 연결 코드를 복사하거나, 상대방에게 받은 코드를 붙여넣으세요."></textarea>
-          <div id="manualP2pHint" class="hint" style="margin-top:4px;">수동 연결 대기 중</div>
-        </div>
       </section>
 
       <!-- Participant Join Card -->
@@ -806,30 +766,24 @@
   const clientId = "cli_" + Math.random().toString(36).slice(2, 9);
   const channel = ("BroadcastChannel" in window) ? new BroadcastChannel(CHANNEL_NAME) : null;
 
-  // Host-Centric WebRTC DataChannel P2P Manager (Trickle ICE + Retry + Fallback Rendezvous)
+  // Host-Centric WebRTC DataChannel P2P Manager
   const P2P = (() => {
     const rtcConfig = {
       iceServers: [
         { urls: "stun:stun.l.google.com:19302" },
-        { urls: "stun:stun1.l.google.com:19302" },
-        { urls: "stun:stun2.l.google.com:19302" },
-        { urls: "stun:global.stun.twilio.com:3478" }
+        { urls: "stun:stun1.l.google.com:19302" }
       ]
     };
 
-    // Map of peerId -> { pc, dc, ready, name, creating, remoteSet, pendingIce }
+    // Map of peerId -> { pc, dc, ready, label }
     const peers = new Map();
     let hostPc = null;
     let hostDc = null;
     let hostPeerId = null;
-    let hostRemoteSet = false;
-    let hostPendingIce = [];
     let pollTimer = null;
-    let helloRetryTimer = null;
     let seenSignalIds = new Set();
     let activeCode = "";
     let connectionSummary = "대기 중";
-    let relayReachable = true;
 
     function updateBadgeText(text, stateClass) {
       connectionSummary = text;
@@ -841,33 +795,28 @@
     }
 
     function relayTopic(code) {
-      return `af_p2p_sig_${normalizeCode(code)}_v2`;
+      return `af_p2p_sig_${normalizeCode(code)}_v1`;
     }
 
+    // Lightweight public rendezvous via ntfy.sh HTTP long-poll/fetch so separate devices over internet
+    // can exchange SDP/ICE by 3-digit code without a custom backend, while all game traffic uses DataChannel.
     async function sendSignal(code, envelope) {
       const clean = normalizeCode(code);
       if (!clean) return;
-      const msg = {
-        ...envelope,
-        code: clean,
-        from: clientId,
-        seq: envelope.seq || (Date.now() + "_" + Math.random().toString(36).slice(2, 7)),
-        ts: Date.now()
-      };
+      const msg = { ...envelope, code: clean, from: clientId, ts: Date.now() };
       try {
-        localStorage.setItem(STORAGE_PREFIX + "sig_" + clean + "_" + msg.seq, JSON.stringify(msg));
+        localStorage.setItem(STORAGE_PREFIX + "sig_" + clean + "_" + Math.random().toString(36).slice(2, 7), JSON.stringify(msg));
       } catch (_) {}
       if (channel) {
         try { channel.postMessage({ type: "P2P_SIGNAL", payload: msg }); } catch (_) {}
       }
       try {
-        const res = await fetch(`https://ntfy.sh/${relayTopic(clean)}`, {
+        await fetch(`https://ntfy.sh/${relayTopic(clean)}`, {
           method: "POST",
           body: JSON.stringify(msg)
         });
-        if (res.ok) relayReachable = true;
       } catch (_) {
-        relayReachable = false;
+        // Fallback silently if external relay is blocked; local tab/manual path still works
       }
     }
 
@@ -875,19 +824,14 @@
       stopPollingRelay();
       const clean = normalizeCode(code);
       if (!clean) return;
-      let cursorSec = 120;
 
       const pollOnce = async () => {
         if (!activeCode || normalizeCode(activeCode) !== clean) return;
         try {
-          const resp = await fetch(`https://ntfy.sh/${relayTopic(clean)}/json?since=${cursorSec}s&poll=1`, {
+          const resp = await fetch(`https://ntfy.sh/${relayTopic(clean)}/json?since=30s&poll=1`, {
             cache: "no-store"
           });
-          if (!resp.ok) {
-            relayReachable = false;
-            return;
-          }
-          relayReachable = true;
+          if (!resp.ok) return;
           const rawText = await resp.text();
           const lines = rawText.trim().split("\n").filter(Boolean);
           for (const line of lines) {
@@ -901,28 +845,17 @@
               handleSignal(sig);
             } catch (_) {}
           }
-          // After initial catch-up, keep a safe 60s window so slow mobile networks never miss messages
-          cursorSec = 60;
-        } catch (_) {
-          relayReachable = false;
-        }
+        } catch (_) {}
       };
 
       pollOnce();
-      pollTimer = setInterval(pollOnce, 1200);
+      pollTimer = setInterval(pollOnce, 1400);
     }
 
     function stopPollingRelay() {
       if (pollTimer) {
         clearInterval(pollTimer);
         pollTimer = null;
-      }
-    }
-
-    function stopHelloRetry() {
-      if (helloRetryTimer) {
-        clearInterval(helloRetryTimer);
-        helloRetryTimer = null;
       }
     }
 
@@ -940,8 +873,7 @@
         const check = () => {
           if (pc.iceGatheringState === "complete") finish();
         };
-        // Give external/mobile networks up to 3.2s to gather srflx ICE candidates
-        const t = setTimeout(finish, 3200);
+        const t = setTimeout(finish, 1500);
         pc.addEventListener("icegatheringstatechange", check);
       });
     }
@@ -952,14 +884,11 @@
           const entry = peers.get(peerId);
           if (entry) entry.ready = true;
           updateBadgeText(`P2P 호스트 · ${countOpenPeers()}명 연결됨`, "ok");
-          showToast(`외부 참가자(${entry?.name || "참가자"}) P2P 연결 완료!`);
           if (app.roomCode) {
             broadcastMessage(buildSnapshot());
           }
         } else {
-          stopHelloRetry();
           updateBadgeText(`P2P 참가자 · 호스트 연결됨`, "ok");
-          showToast("호스트와 P2P 연결이 완료되었습니다!");
           sendToHost({
             type: "JOIN_REQUEST",
             roomCode: app.roomCode,
@@ -978,10 +907,6 @@
         }
       };
 
-      dc.onerror = () => {
-        updateBadgeText("P2P 채널 오류", "wait");
-      };
-
       dc.onmessage = (ev) => {
         try {
           const parsed = JSON.parse(ev.data);
@@ -998,102 +923,38 @@
       return c;
     }
 
-    async function flushPendingIce(pc, queue, isRemoteSet) {
-      if (!pc || !isRemoteSet || !queue.length) return;
-      while (queue.length) {
-        const cand = queue.shift();
-        try {
-          await pc.addIceCandidate(new RTCIceCandidate(cand));
-        } catch (_) {}
-      }
-    }
-
-    // Host creates an offer/answer handshake per joining guest without overwriting an active connection
+    // Host creates an offer/answer handshake per joining guest
     async function handleSignal(sig) {
       if (!sig || normalizeCode(sig.code) !== normalizeCode(activeCode)) return;
 
       if (app.role === "host") {
         if (sig.kind === "HELLO_GUEST") {
           const guestId = sig.from;
-          const existing = peers.get(guestId);
-          if (existing && ((existing.dc && existing.dc.readyState === "open") || existing.creating)) {
-            if (existing.dc && existing.dc.readyState === "open" && app.roomCode) {
-              existing.dc.send(JSON.stringify(buildSnapshot()));
-            }
-            return;
-          }
-          if (existing && existing.pc) {
-            try { existing.pc.close(); } catch (_) {}
-          }
-
           const pc = new RTCPeerConnection(rtcConfig);
           const dc = pc.createDataChannel("game_p2p", { ordered: true });
-          const entry = {
-            pc,
-            dc,
-            ready: false,
-            name: sig.playerName || "참가자",
-            creating: true,
-            remoteSet: false,
-            pendingIce: []
-          };
-          peers.set(guestId, entry);
+          peers.set(guestId, { pc, dc, ready: false, name: sig.playerName || "참가자" });
           setupDataChannelEvents(dc, guestId, "host");
-
-          pc.onicecandidate = (ev) => {
-            if (ev.candidate) {
-              sendSignal(activeCode, {
-                kind: "HOST_ICE",
-                target: guestId,
-                candidate: ev.candidate.toJSON()
-              });
-            }
-          };
-
-          pc.onconnectionstatechange = () => {
-            if (pc.connectionState === "failed" || pc.connectionState === "disconnected") {
-              entry.creating = false;
-            }
-          };
 
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
           await waitIceComplete(pc);
-          entry.creating = false;
 
           await sendSignal(activeCode, {
             kind: "HOST_OFFER",
             target: guestId,
+            seq: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
             sdp: pc.localDescription
           });
         } else if (sig.kind === "GUEST_ANSWER" && sig.target === clientId) {
           const entry = peers.get(sig.from);
           if (entry && entry.pc && sig.sdp) {
-            try {
-              await entry.pc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
-              entry.remoteSet = true;
-              await flushPendingIce(entry.pc, entry.pendingIce, entry.remoteSet);
-            } catch (_) {}
-          }
-        } else if (sig.kind === "GUEST_ICE" && sig.target === clientId && sig.candidate) {
-          const entry = peers.get(sig.from);
-          if (entry && entry.pc) {
-            if (entry.remoteSet) {
-              try { await entry.pc.addIceCandidate(new RTCIceCandidate(sig.candidate)); } catch (_) {}
-            } else {
-              entry.pendingIce.push(sig.candidate);
-            }
+            await entry.pc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
           }
         }
       } else {
         // Guest side
         if (sig.kind === "HOST_OFFER" && sig.target === clientId && sig.sdp) {
-          if (hostDc && hostDc.readyState === "open" && hostPeerId === sig.from) {
-            return;
-          }
           hostPeerId = sig.from;
-          hostRemoteSet = false;
-          hostPendingIce = [];
           if (hostPc) {
             try { hostPc.close(); } catch (_) {}
           }
@@ -1102,20 +963,8 @@
             hostDc = event.channel;
             setupDataChannelEvents(hostDc, hostPeerId, "guest");
           };
-          hostPc.onicecandidate = (ev) => {
-            if (ev.candidate && hostPeerId) {
-              sendSignal(activeCode, {
-                kind: "GUEST_ICE",
-                target: hostPeerId,
-                candidate: ev.candidate.toJSON()
-              });
-            }
-          };
 
           await hostPc.setRemoteDescription(new RTCSessionDescription(sig.sdp));
-          hostRemoteSet = true;
-          await flushPendingIce(hostPc, hostPendingIce, hostRemoteSet);
-
           const answer = await hostPc.createAnswer();
           await hostPc.setLocalDescription(answer);
           await waitIceComplete(hostPc);
@@ -1123,16 +972,9 @@
           await sendSignal(activeCode, {
             kind: "GUEST_ANSWER",
             target: hostPeerId,
+            seq: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
             sdp: hostPc.localDescription
           });
-        } else if (sig.kind === "HOST_ICE" && sig.target === clientId && sig.candidate) {
-          if (hostPc) {
-            if (hostRemoteSet) {
-              try { await hostPc.addIceCandidate(new RTCIceCandidate(sig.candidate)); } catch (_) {}
-            } else {
-              hostPendingIce.push(sig.candidate);
-            }
-          }
         }
       }
     }
@@ -1159,140 +1001,24 @@
 
     return {
       configureHost(code) {
-        stopHelloRetry();
         activeCode = normalizeCode(code);
-        seenSignalIds.clear();
         peers.forEach((v) => { try { v.pc.close(); } catch (_) {} });
         peers.clear();
         updateBadgeText(`P2P 호스트 대기 (${activeCode})`, "ok");
         startPollingRelay(activeCode);
       },
       async connectAsGuest(code, playerName) {
-        stopHelloRetry();
         activeCode = normalizeCode(code);
-        seenSignalIds.clear();
         updateBadgeText(`P2P 연결 중 (${activeCode})...`, "wait");
         startPollingRelay(activeCode);
-
-        const sendHello = () => {
-          if (hostDc && hostDc.readyState === "open") {
-            stopHelloRetry();
-            return;
-          }
-          sendSignal(activeCode, {
-            kind: "HELLO_GUEST",
-            playerName: playerName || "참가자"
-          });
-        };
-
-        sendHello();
-        helloRetryTimer = setInterval(sendHello, 3500);
-        setTimeout(() => {
-          if (!(hostDc && hostDc.readyState === "open")) {
-            stopHelloRetry();
-            if (!relayReachable) {
-              updateBadgeText("외부 중계 응답 없음 (방화벽/네트워크 확인)", "wait");
-            } else {
-              updateBadgeText(`P2P 연결 지연 (${activeCode})`, "wait");
-            }
-          }
-        }, 22000);
+        await sendSignal(activeCode, {
+          kind: "HELLO_GUEST",
+          seq: Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+          playerName: playerName || "참가자"
+        });
       },
       receiveSignal(sig) {
         handleSignal(sig);
-      },
-      async createManualOffer() {
-        const code = normalizeCode(app.roomCode || el.roomCodeDisplay.textContent || generate3Code());
-        if (!app.roomCode) {
-          app.role = "host";
-          app.roomCode = code;
-          if (!app.slots.length) app.slots = [makeSlot("human", "방장", true, 2, clientId)];
-          renderAll();
-        }
-        activeCode = code;
-        const manualPeerId = "manual_" + Math.random().toString(36).slice(2, 8);
-        const pc = new RTCPeerConnection(rtcConfig);
-        const dc = pc.createDataChannel("game_p2p", { ordered: true });
-        const entry = {
-          pc,
-          dc,
-          ready: false,
-          name: "수동 참가자",
-          creating: true,
-          remoteSet: false,
-          pendingIce: []
-        };
-        peers.set(manualPeerId, entry);
-        setupDataChannelEvents(dc, manualPeerId, "host");
-
-        const offer = await pc.createOffer();
-        await pc.setLocalDescription(offer);
-        await waitIceComplete(pc);
-        entry.creating = false;
-
-        const bundle = {
-          kind: "MANUAL_OFFER",
-          code,
-          hostId: clientId,
-          peerSlotKey: manualPeerId,
-          sdp: pc.localDescription
-        };
-        return btoa(unescape(encodeURIComponent(JSON.stringify(bundle))));
-      },
-      async createManualAnswer(offerToken, playerName) {
-        const raw = decodeURIComponent(escape(atob((offerToken || "").trim())));
-        const parsed = JSON.parse(raw);
-        if (!parsed || parsed.kind !== "MANUAL_OFFER" || !parsed.sdp) {
-          throw new Error("유효한 Offer 코드가 아닙니다.");
-        }
-        const code = normalizeCode(parsed.code || el.joinCodeInput.value || "P2P");
-        app.role = "guest";
-        app.roomCode = code;
-        activeCode = code;
-        hostPeerId = parsed.hostId || "manual_host";
-        hostRemoteSet = false;
-        hostPendingIce = [];
-        if (hostPc) {
-          try { hostPc.close(); } catch (_) {}
-        }
-        hostPc = new RTCPeerConnection(rtcConfig);
-        hostPc.ondatachannel = (event) => {
-          hostDc = event.channel;
-          setupDataChannelEvents(hostDc, hostPeerId, "guest");
-        };
-
-        await hostPc.setRemoteDescription(new RTCSessionDescription(parsed.sdp));
-        hostRemoteSet = true;
-        const answer = await hostPc.createAnswer();
-        await hostPc.setLocalDescription(answer);
-        await waitIceComplete(hostPc);
-
-        renderAll();
-        const ansBundle = {
-          kind: "MANUAL_ANSWER",
-          code,
-          hostId: parsed.hostId,
-          guestId: clientId,
-          peerSlotKey: parsed.peerSlotKey,
-          playerName: playerName || "참가자",
-          sdp: hostPc.localDescription
-        };
-        return btoa(unescape(encodeURIComponent(JSON.stringify(ansBundle))));
-      },
-      async applyManualAnswer(answerToken) {
-        const raw = decodeURIComponent(escape(atob((answerToken || "").trim())));
-        const parsed = JSON.parse(raw);
-        if (!parsed || parsed.kind !== "MANUAL_ANSWER" || !parsed.sdp) {
-          throw new Error("유효한 Answer 코드가 아닙니다.");
-        }
-        const entry = peers.get(parsed.peerSlotKey) || Array.from(peers.values()).reverse().find(v => v && v.pc && !v.remoteSet);
-        if (!entry || !entry.pc) {
-          throw new Error("대기 중인 수동 Offer 연결을 찾을 수 없습니다. 먼저 1. Offer 코드를 생성해 주세요.");
-        }
-        if (parsed.playerName) entry.name = parsed.playerName;
-        await entry.pc.setRemoteDescription(new RTCSessionDescription(parsed.sdp));
-        entry.remoteSet = true;
-        return entry.name;
       },
       sendToHost,
       sendToAllPeers,
@@ -2837,61 +2563,6 @@
     }
   });
   window.addEventListener("resize", resizeCanvas);
-
-  const manualCreateOfferBtn = document.getElementById("manualCreateOfferBtn");
-  const manualCreateAnswerBtn = document.getElementById("manualCreateAnswerBtn");
-  const manualApplyAnswerBtn = document.getElementById("manualApplyAnswerBtn");
-  const manualCopyCodeBtn = document.getElementById("manualCopyCodeBtn");
-  const manualSdpBox = document.getElementById("manualSdpBox");
-  const manualP2pHint = document.getElementById("manualP2pHint");
-
-  manualCreateOfferBtn?.addEventListener("click", async () => {
-    try {
-      if (manualP2pHint) manualP2pHint.textContent = "Offer 코드 생성 중 (ICE 수집 대기)...";
-      const token = await P2P.createManualOffer();
-      if (manualSdpBox) manualSdpBox.value = token;
-      if (manualP2pHint) manualP2pHint.textContent = "Offer 코드 생성 완료! 복사해서 참가자에게 보내고, 참가자의 Answer 코드를 붙여넣어 3번을 누르세요.";
-      showToast("수동 Offer 코드가 생성되었습니다.");
-    } catch (err) {
-      if (manualP2pHint) manualP2pHint.textContent = "Offer 생성 실패: " + (err?.message || err);
-      showToast("Offer 코드 생성에 실패했습니다.");
-    }
-  });
-
-  manualCreateAnswerBtn?.addEventListener("click", async () => {
-    try {
-      const nick = (el.joinNameInput.value || "").trim() || "참가자";
-      if (manualP2pHint) manualP2pHint.textContent = "Answer 코드 생성 중...";
-      const ansToken = await P2P.createManualAnswer(manualSdpBox?.value || "", nick);
-      if (manualSdpBox) manualSdpBox.value = ansToken;
-      if (manualP2pHint) manualP2pHint.textContent = "Answer 코드 생성 완료! 복사해서 방장에게 전달하세요.";
-      showToast("수동 Answer 코드가 생성되었습니다.");
-    } catch (err) {
-      if (manualP2pHint) manualP2pHint.textContent = "Answer 생성 실패: " + (err?.message || err);
-      showToast(err?.message || "Answer 코드 생성에 실패했습니다.");
-    }
-  });
-
-  manualApplyAnswerBtn?.addEventListener("click", async () => {
-    try {
-      if (manualP2pHint) manualP2pHint.textContent = "Answer 코드 적용 및 P2P 채널 연결 중...";
-      const guestName = await P2P.applyManualAnswer(manualSdpBox?.value || "");
-      if (manualP2pHint) manualP2pHint.textContent = `${guestName} 연결 처리 완료! 상단 P2P 배지가 '연결됨'으로 바뀌면 준비/시작이 가능합니다.`;
-      showToast("Answer 코드가 적용되었습니다.");
-    } catch (err) {
-      if (manualP2pHint) manualP2pHint.textContent = "적용 실패: " + (err?.message || err);
-      showToast(err?.message || "Answer 코드 적용에 실패했습니다.");
-    }
-  });
-
-  manualCopyCodeBtn?.addEventListener("click", () => {
-    if (!manualSdpBox || !manualSdpBox.value.trim()) {
-      showToast("복사할 코드가 없습니다.");
-      return;
-    }
-    navigator.clipboard?.writeText(manualSdpBox.value.trim()).catch(() => {});
-    showToast("연결 코드가 복사되었습니다.");
-  });
 
   // Boot
   initMapOptions();
